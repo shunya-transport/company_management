@@ -644,6 +644,13 @@ document.addEventListener('click', async e => {
 $('viewer_x').onclick = () => { $('viewer').classList.add('hidden'); $('viewer_img').src = ''; };
 
 // ---------------- 待我簽核 ----------------
+// 這一關無法決定（例如調度不清楚這個人能不能休）：交給下一關決定。最後一關沒有下一關，不顯示（SQL_290）
+function skipBtn(r){
+  const st = r.stages || [], cur = Number(r.current_stage) || 0;
+  if(!cur || cur >= st.length) return '';
+  const nx = st[cur] || {};
+  return `<button class="btn ghost block" style="margin:8px 0 0;" data-act="跳過" data-next="${esc(nx.name || '下一關')}" data-id="${r.request_id}">無法決定，交給下一關（${esc(nx.name || '')}）</button>`;
+}
 function renderInbox(){
   if(!ME || !ME.approver) return;
   const p = (INBOX && INBOX.pending) || [], d = (INBOX && INBOX.done) || [];
@@ -660,6 +667,7 @@ function renderInbox(){
       <label>意見（駁回一定要寫）</label><textarea id="cm_${r.request_id}" style="min-height:52px;"></textarea>
       <div class="row" style="margin-top:8px;"><div><button class="btn green block" style="margin:0;" data-act="核准" data-id="${r.request_id}">核准</button></div>
         <div><button class="btn red block" style="margin:0;" data-act="駁回" data-id="${r.request_id}">駁回</button></div></div>
+      ${skipBtn(r)}
     </div>`; }).join('') : '<div class="card muted">目前沒有要您簽核的假單。</div>';
   $('ib_done').innerHTML = d.length ? d.map(r => `<div style="padding:8px 0;border-bottom:1px solid var(--line);">
       <b>${esc(r.name)}</b>　${esc(r.leave_type)} ${r2(num(r.hours))}h　${reqDates(r)}　${statusPill(r.status)}</div>`).join('')
@@ -669,8 +677,16 @@ document.addEventListener('click', async e => {
   const act = e.target.getAttribute && e.target.getAttribute('data-act'); if(!act) return;
   const id = Number(e.target.getAttribute('data-id')), cm = ($('cm_' + id) || {}).value || '';
   if(act === '駁回' && !cm.trim()){ alert('駁回請在「意見」寫原因'); return; }
-  if(!confirm('確定要「' + act + '」這張假單嗎？')) return;
+  const nx = e.target.getAttribute('data-next') || '下一關';
+  if(!confirm(act === '跳過' ? '這一關不做決定，直接交給「' + nx + '」核准或駁回？' : '確定要「' + act + '」這張假單嗎？')) return;
   e.target.disabled = true;
+  if(act === '跳過'){
+    try{ const r = await rpc('lv_skip', { p_id:id, p_comment:cm });
+         if(!r.ok) { alert(r.msg); e.target.disabled = false; } else alert('已交給下一關：' + (r.next || nx));
+         await reloadAll(); }
+    catch(err){ alert(/lv_skip/.test(err.message) ? '系統還沒開這個功能（請行政先執行 SQL_290）' : err.message); e.target.disabled = false; }
+    return;
+  }
   try{ const r = await rpc('lv_act', { p_id:id, p_action:act, p_comment:cm });
        if(!r.ok) alert(r.msg); else if(r.next) alert('已核准，送到下一關：' + r.next); else alert('已' + (r.status || act));
        await reloadAll(); }
