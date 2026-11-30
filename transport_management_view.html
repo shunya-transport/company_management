@@ -5334,11 +5334,19 @@ async function flushWrites(key, map, plan){
   // ★ 不論幾列，一律只 PATCH 改到的欄位。以前超過 60 列會改用整列 upsert，
   //   等於拿這個分頁的舊內容覆蓋：同事剛改的欄位會被改回去、剛刪掉的列會被救回來。
   //   改成一次 6 個請求同時送，大量修改也不會慢太多。
-  const one = u => supaFetch(`${map.table}?${map.pk}=eq.${encodeURIComponent(u.id)}`, {
-    method: 'PATCH',
-    headers: {'Prefer':'return=minimal'},
-    body: JSON.stringify(u.body)
-  });
+  // ★ 改完要雲端回報「改到幾筆」。資料表沒有「修改」權限時，雲端不會報錯，只會默默改 0 筆，
+  //   畫面看起來存好了、重新整理又是舊的（115/11 驗車換新證就是這樣）。改 0 筆就當成存檔失敗。
+  const one = async u => {
+    const got = await supaFetch(`${map.table}?${map.pk}=eq.${encodeURIComponent(u.id)}&select=${map.pk}`, {
+      method: 'PATCH',
+      headers: {'Prefer':'return=representation'},
+      body: JSON.stringify(u.body)
+    });
+    if(!Array.isArray(got) || !got.length){
+      throw new Error('編號 ' + u.id + ' 沒有改到：雲端回報修改 0 筆。'
+        + '通常是這張表（' + map.table + '）沒有開「修改」權限（請執行 SQL_288），或這一筆已經被別人刪掉。');
+    }
+  };
   if(plan.updates.length <= PATCH_MAX){
     for(const u of plan.updates) await one(u);
     return;
