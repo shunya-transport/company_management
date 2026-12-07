@@ -1169,6 +1169,7 @@
           <option value="diff">只看位置與貨櫃運送不符</option>
           <option value="stay">只看板架不該留在目的地（出口櫃／還空櫃）</option>
           <option value="none">只看貨櫃運送查無紀錄</option>
+          <option value="party">只看使用業主跟貨櫃回報不同</option>
         </select>
         <select id="selfuse_filter">
           <option value="all">全部驗車狀態</option>
@@ -1187,7 +1188,7 @@
         </table>
       </div>
       <button class="btn ghost no-print" id="selfuse_sync_loc" style="margin-top:10px;"
-              title="拿貨櫃運送最後一趟的目的地更新板架位置；出口櫃、還空櫃不會動，因為板架不會留在那裡">依貨櫃運送更新位置</button>
+              title="拿貨櫃運送最後一趟更新板架位置與使用業主；位置遇到出口櫃、還空櫃不會動，因為板架不會留在那裡">依貨櫃運送更新位置與業主</button>
     </div>
     <div class="card">
       <h2>租賃清單</h2>
@@ -7229,6 +7230,38 @@ function trailerLegCell(v){
   return `<div style="font-size:11.5px;white-space:nowrap;">${head}</div>`
        + `<div class="muted" style="font-size:11.5px;white-space:nowrap;">${path}${tag}</div>`;
 }
+// ===== 使用業主 × 貨櫃回報的貨主 =====
+// 使用業主是調度手動填的，司機每天在貨櫃檢查表回報的「貨主」才是這台板架最近實際在跑的那一家。
+// 兩邊名稱大小寫、空白不一定一樣（Sk／SK），比對時先統一；不一樣就在使用業主下面提示，可以一鍵帶入。
+function partyNorm(x){ return String(x == null ? '' : x).trim().toUpperCase().replace(/\s+/g, ''); }
+// 帶入時沿用系統裡已經有的寫法（例如已經有人填 SK，就不要再多一個 Sk）
+function partyCanon(x){
+  const t = String(x == null ? '' : x).trim(), k = partyNorm(t);
+  const known = (STATE.vehicles || []).map(v => v.used_by_party).concat((STATE.lessees || []).map(l => l.name))
+    .map(n => String(n == null ? '' : n).trim()).filter(Boolean);
+  const hit = known.find(n => partyNorm(n) === k);
+  if(hit) return hit;
+  return /^[a-z0-9 .&-]+$/i.test(t) ? t.toUpperCase() : t;
+}
+function trailerPartyState(v){
+  const leg = trailerLastLeg(v && v.plate);
+  const shipper = leg ? String(leg.shipper || '').trim() : '';
+  if(!shipper) return null;
+  return { leg: leg, shipper: shipper, same: partyNorm(v.used_by_party) === partyNorm(shipper) };
+}
+async function trailerAdoptParty(vehId){
+  const v = STATE.vehicles.find(x => String(x.id) === String(vehId));
+  const st = v ? trailerPartyState(v) : null;
+  if(!v || !st){ alert('這台板架在貨櫃運送裡查不到貨主。'); return; }
+  const to = partyCanon(st.shipper);
+  if(!confirm(v.plate + ' 的使用業主要改成「' + to + '」嗎？\n\n'
+      + '依據：' + String(st.leg.inspect_date || '').slice(0, 10) + '　' + (st.leg.container_no || '')
+      + '　司機回報貨主「' + st.shipper + '」\n現在登記的是：' + (v.used_by_party || '（未填）'))) return;
+  v.used_by_party = to;
+  v.location_updated_at = new Date().toISOString();
+  await saveRows('roster_vehicles', [v], STATE.vehicles);
+  renderAll();
+}
 // 單台帶入
 async function trailerAdoptLeg(vehId){
   const v = STATE.vehicles.find(x => String(x.id) === String(vehId));
@@ -7267,13 +7300,24 @@ async function trailerSyncAllLegs(){
           + (x.why === 'stay' ? (x.leg.container_kind + '，板架不會留在目的地') : '沒填貨櫃種類')).join('\n')
       + '\n請按那幾列的「修改」自己填實際位置。'
     : '';
-  if(!cand.length){ alert('沒有可以自動帶入的板架。' + skipTxt); return; }
-  const list = cand.map(x => '　' + x.v.plate + '：'
-      + (x.v.current_location || '（未設定）') + ' → ' + (x.leg.destination || '')).join('\n');
-  if(!confirm('要依貨櫃運送更新這 ' + cand.length + ' 台板架的位置嗎？\n\n' + list + skipTxt)) return;
+  // 使用業主：貨櫃回報的貨主跟登記的不同就帶入（出口櫃、還空櫃也算，貨主不會因為櫃子留下就變）
+  const party = [];
+  (STATE.vehicles || []).forEach(v => {
+    if(v.vehicle_category !== '板架' || isRetiredVehicle(v)) return;
+    const ps = trailerPartyState(v);
+    if(ps && !ps.same) party.push({v: v, to: partyCanon(ps.shipper)});
+  });
+  if(!cand.length && !party.length){ alert('沒有可以自動帶入的板架。' + skipTxt); return; }
+  const list = cand.length ? '【位置】' + cand.length + ' 台\n' + cand.map(x => '　' + x.v.plate + '：'
+      + (x.v.current_location || '（未設定）') + ' → ' + (x.leg.destination || '')).join('\n') : '';
+  const plist = party.length ? '【使用業主】' + party.length + ' 台\n' + party.map(x => '　' + x.v.plate + '：'
+      + (x.v.used_by_party || '（未填）') + ' → ' + x.to).join('\n') : '';
+  if(!confirm('要依貨櫃運送更新下面這些板架嗎？\n\n' + [list, plist].filter(Boolean).join('\n\n') + skipTxt)) return;
   const now = new Date().toISOString();
-  cand.forEach(x => { x.v.current_location = String(x.leg.destination || '').trim(); x.v.location_updated_at = now; });
-  await saveRows('roster_vehicles', cand.map(x => x.v), STATE.vehicles);
+  const touched = new Map();
+  cand.forEach(x => { x.v.current_location = String(x.leg.destination || '').trim(); x.v.location_updated_at = now; touched.set(x.v.id, x.v); });
+  party.forEach(x => { x.v.used_by_party = x.to; x.v.location_updated_at = now; touched.set(x.v.id, x.v); });
+  await saveRows('roster_vehicles', [...touched.values()], STATE.vehicles);
   renderAll();
 }
 function renderSelfUseTrailers(){
@@ -7308,6 +7352,7 @@ function renderSelfUseTrailers(){
       if(locFilter === 'diff' && !(st.key === 'diff' || st.key === 'unknown')) return false;
       if(locFilter === 'stay' && st.key !== 'stay') return false;
       if(locFilter === 'none' && st.key !== 'none') return false;
+      if(locFilter === 'party'){ const ps = trailerPartyState(v); if(!ps || ps.same) return false; }
     }
     if(holdFilter === 'hold' && !isOnHold(v)) return false;
     if(holdFilter === 'ok'   &&  isOnHold(v)) return false;
@@ -7337,7 +7382,12 @@ function renderSelfUseTrailers(){
     // 使用業主：這台自用板架現在掛給哪一家貨主在跑
     const partyCell = isEditing
       ? `<input type="text" id="party_input_${v.id}" list="selfUsePartyList" value="${esc(v.used_by_party||'')}" style="width:130px;">`
-      : esc(v.used_by_party||'—未填');
+      : esc(v.used_by_party||'—未填') + (() => {
+          const ps = trailerPartyState(v);
+          if(!ps || ps.same) return '';
+          return `<div style="font-size:10.5px;white-space:nowrap;color:var(--amber,#b7791f);" title="貨櫃運送最後一趟（${esc(String(ps.leg.inspect_date || '').slice(0, 10))}）司機回報的貨主">`
+               + `貨櫃回報：${esc(ps.shipper)} <button class="name-link" data-adopt-party="${v.id}">帶入</button></div>`;
+        })();
     // 租約欄唯讀：租金算誰的由租賃清單決定，這裡只顯示
     const _lz = selfDispatchLease[v.plate];
     const leaseCell = _lz
@@ -25237,6 +25287,8 @@ document.getElementById('selfUseTrailerBody').addEventListener('click', async (e
   }
   const adoptBtn = e.target.closest('[data-adopt-leg]');
   if(adoptBtn){ await trailerAdoptLeg(adoptBtn.getAttribute('data-adopt-leg')); return; }
+  const adoptParty = e.target.closest('[data-adopt-party]');
+  if(adoptParty){ await trailerAdoptParty(adoptParty.getAttribute('data-adopt-party')); return; }
   if(saveBtn){
     const id = saveBtn.getAttribute('data-save-location');
     const v = STATE.vehicles.find(x => String(x.id) === String(id));
