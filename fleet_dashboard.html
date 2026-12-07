@@ -1883,6 +1883,7 @@
       </div>
       <input type="hidden" id="lv_hours_shadow" value="0">
       <div id="lv_quota_hint" style="font-size:12.5px;line-height:1.9;margin:-4px 0 12px;"></div>
+      <label class="muted" style="display:flex;align-items:center;gap:6px;font-weight:400;margin:0 0 10px;"><input type="checkbox" id="lv_route" style="width:auto;margin:0;"> 送簽核流程（從第一關開始簽，最後一關核准後才寫進請假紀錄；員工補請超過 7 天時用）</label>
       <button class="btn" id="lv_add">新增請假登錄</button>
     </div>
 
@@ -23475,6 +23476,28 @@ document.getElementById('lv_add').addEventListener('click', async () => {
   if(!leaveSpanConfirm(start, end, hours, leaveIsOffice(empId))) return;
   // 法定上限防呆：超過才問，這是警告不是硬擋
   if(!leaveQuotaConfirm(empId, document.getElementById('lv_type').value, start, hours)) return;
+  // 勾「送簽核流程」：不直接寫請假紀錄，改開一張線上假單從第一關簽（SQL_294 lv_admin_submit）
+  const _route = document.getElementById('lv_route');
+  if(_route && _route.checked){
+    const _btn = document.getElementById('lv_add');
+    _btn.disabled = true;
+    try{
+      const r = await supaFetch('rpc/lv_admin_submit', { method:'POST', body: JSON.stringify({ p_employee_id: empId, p: {
+        leave_type: document.getElementById('lv_type').value, start_date: start, end_date: end, hours: hours,
+        reason: document.getElementById('lv_notes').value.trim() } }) });
+      if(!r || r.ok === false){ alert((r && r.msg) || '送出失敗'); return; }
+      alert('已送出假單 #' + r.request_id + '，等「' + (r.first || '') + '」'
+        + ((r.first_names && r.first_names.length) ? '（' + r.first_names.join('、') + '）' : '') + '簽。\n'
+        + '最後一關核准後會自動寫進請假紀錄，進度在上面「請假簽核設定 → 假單」看得到。');
+      ['lv_start','lv_end','lv_hours','lv_notes'].forEach(id=>document.getElementById(id).value='');
+      _route.checked = false;
+      updateLeaveDaysHint();
+      if(typeof lvaLoad === 'function') lvaLoad(true);
+    }catch(err){
+      alert(/lv_admin_submit/.test(String(err && err.message)) ? '請先在 Supabase 執行 SQL_294。' : '送出失敗：' + (err && err.message ? err.message : err));
+    }finally{ _btn.disabled = false; }
+    return;
+  }
   STATE.leaveRecords.push({
     id: nextId(STATE.leaveRecords), employee_id: empId,
     leave_type: document.getElementById('lv_type').value,
