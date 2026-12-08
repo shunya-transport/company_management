@@ -724,6 +724,18 @@
       </div>
     </div>
 
+    <div class="card" id="refPayCard">
+      <h2>推薦人獎金待發放<span class="count-badge" id="refpay_count"></span></h2>
+      <div class="muted" style="margin-bottom:8px;">只列本月到期、已到期還沒發的。發完勾起來按「標記已發放」，這一列就會消失；三段都發完的人自動結案，每月 1 號的提醒信也不會再列。</div>
+      <div id="refpay_body"></div>
+      <div class="toolbar no-print" style="margin-top:10px;">
+        <label class="muted" style="display:inline-flex;align-items:center;gap:6px;font-weight:400;">發放日<input type="date" id="refpay_date" style="max-width:160px;"></label>
+        <button class="btn" id="refpay_mark">勾選的標記已發放</button>
+        <button class="btn ghost" id="refpay_hist">看發放紀錄</button>
+      </div>
+      <div id="refpay_hist_body" style="display:none;margin-top:10px;"></div>
+    </div>
+
   </div>
 
   <div id="fleet" class="panel">
@@ -16813,6 +16825,121 @@ function referralBonusHtml(){
       ※ 「已到期・待發放」也可能是以前已經發過、只是系統沒登記，請核對後補填日期。
     </p>`;
 }
+// ===== 人員管理最下面「推薦人獎金待發放」卡片（115/12 使用者要求：不用進編輯人員就能勾已發放）=====
+// 寫的是同一個欄位 referral_paid（{ 月數: 發放日 }），跟「編輯人員」裡的已發放日是同一份資料。
+// 只送 referral_paid 這一欄（saveRows 只 PATCH 改到的欄位），不會動到人員的其他資料。
+function refPayCanSave(left){
+  if(!left) return true;
+  // 離職人員表沒有這個欄位的話就不能在這裡勾
+  return (STATE.employeesHistory || []).some(h => Object.prototype.hasOwnProperty.call(h, 'referral_paid'));
+}
+function refPayPending(){
+  const out = [];
+  referralBonusRows(true).forEach(r => r.s.items.forEach(it => {
+    if(it.code === 'month' || it.code === 'over') out.push({ r: r, it: it, key: (r.left ? 'h' : 'e') + r.e.id + '_' + it.months });
+  }));
+  return out.sort((a, b) => String(a.it.due).localeCompare(String(b.it.due)) || String(a.r.e.name || '').localeCompare(String(b.r.e.name || ''), 'zh-Hant'));
+}
+function renderRefPay(){
+  const body = document.getElementById('refpay_body');
+  if(!body) return;
+  const dt = document.getElementById('refpay_date');
+  if(dt && !dt.value) dt.value = todayISO();
+  const n = v => Number(v || 0).toLocaleString('en-US');
+  const list = refPayPending();
+  const cnt = document.getElementById('refpay_count');
+  if(cnt) cnt.textContent = list.length ? `待發 ${list.length} 筆・${n(list.reduce((s, x) => s + x.it.amount, 0))} 元` : '';
+  const mk = document.getElementById('refpay_mark');
+  if(mk) mk.style.display = list.length ? '' : 'none';
+  if(dt) dt.parentElement.style.display = list.length ? 'inline-flex' : 'none';
+  body.innerHTML = list.length ? `<div class="table-scroll"><table><thead><tr>
+      <th style="width:34px;"><input type="checkbox" id="refpay_all" style="width:auto;margin:0;" title="全選"></th>
+      <th>被推薦人</th><th>推薦人</th><th>階段</th><th>到期日</th><th style="text-align:right;">金額</th><th>狀態</th></tr></thead><tbody>
+      ${list.map(x => {
+        const ok = refPayCanSave(x.r.left);
+        return `<tr><td>${ok ? `<input type="checkbox" class="refpay_ck" data-k="${x.key}" style="width:auto;margin:0;">` : ''}</td>
+          <td>${esc(x.r.e.name || '')}${x.r.left ? ' <span class="muted" style="font-size:11px;">已離職</span>' : ''}</td>
+          <td>${esc(x.r.e.referrer_name || '')}</td><td>滿 ${x.it.months} 個月</td><td>${esc(x.it.due)}</td>
+          <td style="text-align:right;">${n(x.it.amount)}</td>
+          <td><span class="pill ${x.it.code === 'over' ? 'red' : 'amber'}">${x.it.code === 'over' ? '已到期' : '本月到期'}</span>${ok ? '' : ' <span class="muted" style="font-size:11px;">（已離職，請到人員資料處理）</span>'}</td></tr>`;
+      }).join('')}</tbody></table></div>`
+    : '<div class="muted">目前沒有待發的推薦獎金。</div>';
+  const hb = document.getElementById('refpay_hist_body');
+  if(hb && hb.style.display !== 'none') hb.innerHTML = refPayHistHtml();
+}
+function refPayHistHtml(){
+  const rows = [];
+  referralBonusRows(true).forEach(r => r.s.items.forEach(it => {
+    if(it.code === 'paid') rows.push({ r: r, it: it });
+  }));
+  rows.sort((a, b) => String(b.it.paid || '').localeCompare(String(a.it.paid || '')));
+  if(!rows.length) return '<div class="muted">還沒有發放紀錄。</div>';
+  return `<div class="table-scroll" style="max-height:320px;"><table><thead><tr><th>發放日</th><th>被推薦人</th><th>推薦人</th><th>階段</th><th style="text-align:right;">金額</th><th></th></tr></thead><tbody>
+    ${rows.map(x => `<tr><td>${esc(x.it.paid || x.it.paidText || '')}</td><td>${esc(x.r.e.name || '')}</td><td>${esc(x.r.e.referrer_name || '')}</td>
+      <td>滿 ${x.it.months} 個月</td><td style="text-align:right;">${Number(x.it.amount || 0).toLocaleString('en-US')}</td>
+      <td>${x.it.paid && refPayCanSave(x.r.left) ? `<button class="del-btn" data-refpay-undo="${(x.r.left ? 'h' : 'e') + x.r.e.id + '_' + x.it.months}">撤銷</button>` : ''}</td></tr>`).join('')}
+    </tbody></table></div>`;
+}
+// key 例：e123_6 → 在職人員 id 123 的滿 6 個月；h 開頭是離職人員
+function refPayFind(key){
+  const m = /^([eh])(.+)_(\d+)$/.exec(String(key || ''));
+  if(!m) return null;
+  const arr = m[1] === 'h' ? (STATE.employeesHistory || []) : (STATE.employees || []);
+  const e = arr.find(x => String(x.id) === m[2]);
+  return e ? { e: e, left: m[1] === 'h', months: m[3], storeKey: m[1] === 'h' ? 'roster_employees_history' : 'roster_employees', arr: arr } : null;
+}
+async function refPaySave(targets, setter){
+  // 同一個人可能一次勾兩段，先合併成一個人一筆
+  const byPerson = new Map();
+  targets.forEach(t => {
+    const id = t.storeKey + '|' + t.e.id;
+    if(!byPerson.has(id)) byPerson.set(id, { t: t, paid: Object.assign({}, refPayMap(t.e)) });
+    setter(byPerson.get(id).paid, t.months);
+  });
+  const groups = {};
+  byPerson.forEach(v => {
+    v.t.e.referral_paid = Object.keys(v.paid).length ? v.paid : null;
+    (groups[v.t.storeKey] = groups[v.t.storeKey] || { arr: v.t.arr, rows: [] }).rows.push(v.t.e);
+  });
+  for(const k of Object.keys(groups)) await saveRows(k, groups[k].rows, groups[k].arr);
+  renderAll();
+}
+function refPayMap(e){ return refPaidMap(e); }
+{
+  const card = document.getElementById('refPayCard');
+  if(card) card.addEventListener('click', async e => {
+    const t = e.target;
+    if(t.id === 'refpay_all'){ card.querySelectorAll('.refpay_ck').forEach(c => { c.checked = t.checked; }); return; }
+    if(t.id === 'refpay_hist'){
+      const hb = document.getElementById('refpay_hist_body');
+      const open = hb.style.display === 'none';
+      hb.style.display = open ? '' : 'none';
+      t.textContent = open ? '收起發放紀錄' : '看發放紀錄';
+      if(open) hb.innerHTML = refPayHistHtml();
+      return;
+    }
+    if(t.id === 'refpay_mark'){
+      const keys = [...card.querySelectorAll('.refpay_ck:checked')].map(c => c.getAttribute('data-k'));
+      if(!keys.length){ alert('請先勾要標記的那幾筆。'); return; }
+      const d = (document.getElementById('refpay_date') || {}).value || todayISO();
+      const targets = keys.map(refPayFind).filter(Boolean);
+      const sum = refPayPending().filter(x => keys.includes(x.key)).reduce((s, x) => s + x.it.amount, 0);
+      if(!confirm('把勾選的 ' + targets.length + ' 筆（共 ' + sum.toLocaleString('en-US') + ' 元）標記為 ' + d + ' 已發放？')) return;
+      t.disabled = true;
+      try{ await refPaySave(targets, (paid, m) => { paid[m] = d; }); }
+      catch(err){ /* saveRows 已經跳過錯誤訊息並還原 */ }
+      finally{ t.disabled = false; }
+      return;
+    }
+    const undo = t.getAttribute && t.getAttribute('data-refpay-undo');
+    if(undo){
+      const x = refPayFind(undo);
+      if(!x) return;
+      if(!confirm('撤銷 ' + (x.e.name || '') + ' 滿 ' + x.months + ' 個月的發放紀錄？撤銷後會回到待發放。')) return;
+      try{ await refPaySave([x], (paid, m) => { delete paid[m]; delete paid[String(m)]; }); }catch(err){}
+    }
+  });
+}
 function referralBonusCsv(){
   const all = (extraVal('ex_ref_scope') || '').indexOf('全部') === 0;
   const rows = referralBonusRows(all);
@@ -21945,6 +22072,7 @@ function leaveStatExportByMonth(){
 }
 
 function renderAll(){
+  try{ renderRefPay(); }catch(e){ console.error('renderRefPay', e); }
   renderMaintMileageCard();
   renderOrgTables();
   renderVendorPhones();
