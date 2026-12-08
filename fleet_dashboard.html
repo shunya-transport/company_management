@@ -18864,6 +18864,7 @@ function lvaSetHtml(){
   const s = LVA.sets;
   return `<div class="form-grid">
       <label>核准後通知行政的信箱（多個用逗號分隔）<input id="lva_set_admin" value="${esc(s.admin_emails || '')}" placeholder="例：hr@dgtt.com.tw"></label>
+      <label>總經理／執行副總請假核准後另外通知（多個用逗號分隔）<input id="lva_set_mgr" value="${esc(s.manager_leave_emails || '')}" placeholder="例：boss.sec@dgtt.com.tw"></label>
       <label>請假網頁網址（信裡的連結用）<input id="lva_set_url" value="${esc(s.site_url || '')}" placeholder="例：https://shunya-transport.github.io/company_management/leave.html"></label>
       <label>事後補請期限（天）<input id="lva_set_back" type="number" min="0" value="${esc(s.backfill_days || '7')}"></label>
       <label>病假要附醫療證明的時數（≧）<input id="lva_set_cert" type="number" min="1" value="${esc(s.sick_cert_hours || '16')}"></label>
@@ -18956,7 +18957,7 @@ function lvaWire(){
         : supaFetch('leave_accounts', { method:'POST', body: JSON.stringify({ employee_id: Number(id), emp_no: e2 ? e2.employee_no : null, notify_email: v || null }) }));
     }
     if(t.id === 'lva_set_save'){
-      const pairs = [['admin_emails', 'lva_set_admin'], ['site_url', 'lva_set_url'], ['backfill_days', 'lva_set_back'], ['sick_cert_hours', 'lva_set_cert']];
+      const pairs = [['admin_emails', 'lva_set_admin'], ['manager_leave_emails', 'lva_set_mgr'], ['site_url', 'lva_set_url'], ['backfill_days', 'lva_set_back'], ['sick_cert_hours', 'lva_set_cert']];
       return lvaDo(() => supaFetch('leave_settings?on_conflict=key', { method:'POST', headers:{ Prefer:'resolution=merge-duplicates' },
         body: JSON.stringify(pairs.map(p => ({ key:p[0], value: document.getElementById(p[1]).value.trim() }))) }));
     }
