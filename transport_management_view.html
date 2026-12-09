@@ -146,6 +146,11 @@
   .rp-row.danger{border-color:var(--red);background:var(--red-bg);}
   /* 備註只佔一行，太長用「…」收掉，滑鼠移上去看全文 —— 一列折成三行整張表就很難掃 */
   .note-1line{max-width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  /* 板架打油登錄：每格一行不折（「6 個月」「張誌元」不要斷成兩行），備註限寬，操作鈕靠右排一起 */
+  .grease-rec-table th, .grease-rec-table td{ white-space:nowrap; }
+  .grease-rec-table td .note-1line{ max-width:80px; }
+  .grease-rec-table td.gr-act{ text-align:right; }
+  .grease-rec-table td.gr-act button{ margin-left:8px; }
   .toolbar{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;align-items:center;}
   select,input{
     font-size:13px;padding:9px 12px;border:1px solid rgba(13,27,44,.15);border-radius:11px;
@@ -1236,7 +1241,7 @@
         <button class="btn ghost no-print" id="grease_print_list" title="把目前搜尋／篩選出來的打油紀錄，每筆印一張設備保養維修單">列印設備保養維修單（目前清單）</button>
       </div>
       <div class="table-scroll" style="max-height:320px;">
-        <table>
+        <table class="grease-rec-table">
           <thead><tr><th>打油日期</th><th>車號</th><th>週期</th><th>下次到期</th><th>回報人</th><th>施作廠商</th><th>費用</th><th>發票號碼</th><th>狀態</th><th>備註</th><th></th></tr></thead>
           <tbody id="greaseRecordBody"></tbody>
         </table>
@@ -19200,7 +19205,7 @@ function renderGreaseRecords(){
       `<td>${esc(greaseReporterLabel(r))}</td>`+ cells +
       `<td><span class="pill ${pending ? 'amber' : 'green'}">${esc(greaseStatusOf(r))}</span></td>`+
       `<td class="muted"><div class="note-1line" title="${esc(r.notes||'')}">${esc(r.notes||'')}</div></td>`+
-      `<td style="white-space:nowrap;">${greaseEditButtons(r, 'r', editing)} <button class="name-link" data-print-grease="${esc(r.id)}">印維修單</button> <button class="del-btn" data-del-grease="${esc(r.id)}">刪除</button></td>`+
+      `<td class="gr-act">${greaseEditButtons(r, 'r', editing)}<button class="name-link" data-print-grease="${esc(r.id)}">印維修單</button><button class="del-btn" data-del-grease="${esc(r.id)}">刪除</button></td>`+
     `</tr>`;
   }).join('') : '<tr><td colspan="11" class="muted">目前沒有打油紀錄</td></tr>';
 }
