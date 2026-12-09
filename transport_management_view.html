@@ -2378,6 +2378,19 @@
         <label>備註<input id="si_notes" placeholder="選填"></label>
       </div>
       <button class="btn" id="si_add">新增進貨</button>
+      <button class="btn ghost" id="sx_toggle" style="margin-left:8px;">車場調撥</button>
+      <div id="sx_box" style="display:none;margin-top:12px;padding:12px 14px;border:1px dashed var(--line,#e5ddd0);border-radius:12px;">
+        <div class="muted" style="margin-bottom:8px;">一個車場的尿素調給另一個車場用（例：新竹調給台中）。會寫兩筆：調出的車場扣掉、調入的車場加上；刪除任一筆，兩筆一起刪。</div>
+        <div class="form-grid">
+          <label>調出車場<select id="sx_from"></select></label>
+          <label>調入車場<select id="sx_to"></select></label>
+          <label>調撥日<input id="sx_date" type="date"></label>
+          <label>數量(公升)<input id="sx_qty" type="number" step="0.001" min="0" placeholder="可填到小數第三位"></label>
+          <label>經手人<input id="sx_by" placeholder="選填"></label>
+          <label>備註<input id="sx_notes" placeholder="選填"></label>
+        </div>
+        <button class="btn" id="sx_add">確定調撥</button>
+      </div>
       <div class="toolbar" style="margin-top:14px;">
         <select id="si_region_filter"><option value="all">全部車場</option></select>
       </div>
@@ -18541,7 +18554,7 @@ function ureaBalanceRows(){
       openQty: openQty, inQty: inQty, useQty: useQty,
       balance: openQty + inQty - useQty,
       use30: sum(uses.filter(u => ureaDay(u.log_date) >= from30).map(u => u.quantity)),
-      lastIn:  ins.map(r => ureaDay(r.stock_date)).sort().pop() || '',
+      lastIn:  ins.filter(r => Number(r.quantity) > 0).map(r => ureaDay(r.stock_date)).sort().pop() || '',
       lastUse: uses.map(u => ureaDay(u.log_date)).sort().pop() || ''
     };
   });
@@ -18549,7 +18562,7 @@ function ureaBalanceRows(){
 
 function renderUreaStockSelects(){
   const regions = ureaStockRegions();
-  [['uo_region', ''], ['si_region', ''], ['si_region_filter', 'all']].forEach(pair => {
+  [['uo_region', ''], ['si_region', ''], ['si_region_filter', 'all'], ['sx_from', ''], ['sx_to', '']].forEach(pair => {
     const el = document.getElementById(pair[0]);
     if(!el) return;
     const keep = el.value;
@@ -18590,8 +18603,8 @@ function renderUreaStockInTable(){
     <tr>
       <td>${esc(r.region)}</td>
       <td>${esc(ureaDay(r.stock_date))}</td>
-      <td>${ureaQty(r.quantity)}</td>
-      <td>${esc(r.vendor_name || '')}</td>
+      <td${Number(r.quantity) < 0 ? ' style="color:var(--red,#c0392b);"' : ''}>${ureaQty(r.quantity)}</td>
+      <td>${r.transfer_id ? '<span class="pill gray">調撥</span>' : esc(r.vendor_name || '')}</td>
       <td>${esc(r.invoice_no || '')}</td>
       <td>${(r.unit_price === null || r.unit_price === undefined || r.unit_price === '') ? '' : '$' + r.unit_price}</td>
       <td>${(r.amount === null || r.amount === undefined || r.amount === '') ? '' : '$' + r.amount}</td>
@@ -24634,13 +24647,59 @@ document.getElementById('si_add').addEventListener('click', async () => {
   renderAll();
 });
 
+// ===== 尿素車場調撥（SQL_296）=====
+// 一次寫兩筆 urea_stock_in：調出車場負數、調入車場正數，同一個 transfer_id。存量本來就是加總進貨數量，所以自動一減一加。
+{
+  const tg = document.getElementById('sx_toggle');
+  if(tg) tg.addEventListener('click', () => {
+    const box = document.getElementById('sx_box');
+    const open = box.style.display === 'none';
+    box.style.display = open ? '' : 'none';
+    if(open){
+      const f = document.getElementById('sx_from'), t = document.getElementById('sx_to');
+      if(f && [...f.options].some(o => o.value === '新竹')) f.value = '新竹';
+      if(t && [...t.options].some(o => o.value === '台中')) t.value = '台中';
+      const d = document.getElementById('sx_date'); if(d && !d.value) d.value = todayISO();
+    }
+  });
+  const ad = document.getElementById('sx_add');
+  if(ad) ad.addEventListener('click', async () => {
+    const from = document.getElementById('sx_from').value, to = document.getElementById('sx_to').value;
+    const date = document.getElementById('sx_date').value, qty = parseFloat(document.getElementById('sx_qty').value);
+    if(!from || !to){ alert('請選調出與調入的車場'); return; }
+    if(from === to){ alert('調出跟調入不能是同一個車場'); return; }
+    if(!date || isNaN(qty) || qty <= 0){ alert('請填調撥日與數量（要大於 0）'); return; }
+    const q = Math.round(qty * 1000) / 1000;
+    await ureaStockRefresh();
+    const bal = (ureaBalanceRows().find(r => r.region === from) || {}).balance;
+    if(bal != null && bal < q && !confirm(from + ' 目前帳上只剩 ' + ureaQty(bal) + ' 公升，調出 ' + ureaQty(q) + ' 公升會變成負數。\n\n仍要調撥嗎？')) return;
+    if(!confirm('從「' + from + '」調 ' + ureaQty(q) + ' 公升到「' + to + '」（' + date + '）？')) return;
+    const by = document.getElementById('sx_by').value.trim() || null;
+    const note = document.getElementById('sx_notes').value.trim();
+    const tid = Date.now();
+    const id1 = nextId(STATE.ureaStockIn);
+    STATE.ureaStockIn.push(
+      { id: id1, region: from, stock_date: date, quantity: -q, vendor_name: null, invoice_no: null, unit_price: null, amount: null,
+        received_by: by, notes: '調撥 → ' + to + (note ? '　' + note : ''), transfer_id: tid },
+      { id: id1 + 1, region: to, stock_date: date, quantity: q, vendor_name: null, invoice_no: null, unit_price: null, amount: null,
+        received_by: by, notes: '調撥自 ' + from + (note ? '　' + note : ''), transfer_id: tid });
+    try{ await saveState('urea_stock_in', STATE.ureaStockIn, true); }
+    catch(err){ if(/transfer_id|check constraint|23514/.test(String(err && err.message))) alert('請先在 Supabase 執行 SQL_296，再調撥。'); return; }
+    ['sx_qty', 'sx_notes'].forEach(id => document.getElementById(id).value = '');
+    renderAll();
+  });
+}
 document.getElementById('si_region_filter').addEventListener('change', renderUreaStockInTable);
 document.getElementById('ureaStockInBody').addEventListener('click', async (e) => {
   const id = e.target.getAttribute('data-del-ureain');
   if(id){
-    if(!confirm('確定要刪除這一筆進貨？刪掉之後，這個車場的存量會少掉這些公升。')) return;
+    const _row = STATE.ureaStockIn.find(r => String(r.id) === id);
+    const _tid = _row && _row.transfer_id;
+    if(_tid){
+      if(!confirm('這是一筆調撥，刪除會把調出、調入兩筆一起刪掉，兩個車場的存量都會還原。確定刪除？')) return;
+    }else if(!confirm('確定要刪除這一筆進貨？刪掉之後，這個車場的存量會少掉這些公升。')) return;
     await ureaStockRefresh();
-    STATE.ureaStockIn = STATE.ureaStockIn.filter(r => String(r.id) !== id);
+    STATE.ureaStockIn = STATE.ureaStockIn.filter(r => String(r.id) !== id && !(_tid && String(r.transfer_id) === String(_tid)));
     await saveState('urea_stock_in', STATE.ureaStockIn, true);
     renderAll();
   }
