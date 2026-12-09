@@ -185,6 +185,10 @@
   /* 只有「修改中」那一列的到期日格子可以折行：
      日期輸入 + 兩個勾選框擠成一行會把表撐寬，儲存／取消就被推出畫面。 */
   table.cert-table td .edit-wrap{display:inline-block;white-space:normal;max-width:126px;line-height:1.9;}
+  /* 推薦人獎金：左未發放、右已發放；窄螢幕上下排 */
+  .refpay-grid{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:18px; align-items:start; }
+  .refpay-grid table th, .refpay-grid table td{ white-space:nowrap; }
+  @media (max-width: 1000px){ .refpay-grid{ grid-template-columns:minmax(0,1fr); } }
   /* 自用板架目前位置：欄位很多，硬塞成 100% 寬會把車號、車型、公司別壓成一字一行。
      改成讓表格自己撐開、整張左右捲動，每一格都不折行，列高就降下來了。
      公司別與車型太長的用「…」收掉，滑鼠移上去看得到全名。 */
@@ -726,14 +730,21 @@
 
     <div class="card" id="refPayCard">
       <h2>推薦人獎金待發放<span class="count-badge" id="refpay_count"></span></h2>
-      <div class="muted" style="margin-bottom:8px;">只列本月到期、已到期還沒發的。發完勾起來按「標記已發放」，這一列就會消失；三段都發完的人自動結案，每月 1 號的提醒信也不會再列。</div>
-      <div id="refpay_body"></div>
-      <div class="toolbar no-print" style="margin-top:10px;">
-        <label class="muted" style="display:inline-flex;align-items:center;gap:6px;font-weight:400;">發放日<input type="date" id="refpay_date" style="max-width:160px;"></label>
-        <button class="btn" id="refpay_mark">勾選的標記已發放</button>
-        <button class="btn ghost" id="refpay_hist">看發放紀錄</button>
+      <div class="muted" style="margin-bottom:10px;">左邊是本月到期、已到期還沒發的；發完勾起來按「標記已發放」，就會移到右邊。三段都發完的人自動結案，每月 1 號的提醒信也不會再列。</div>
+      <div class="refpay-grid">
+        <div>
+          <h3 style="margin:0 0 6px;font-size:14px;">未發放</h3>
+          <div id="refpay_body"></div>
+          <div class="toolbar no-print" id="refpay_tools" style="margin-top:10px;">
+            <label class="muted" style="display:inline-flex;align-items:center;gap:6px;font-weight:400;">發放日<input type="date" id="refpay_date" style="max-width:160px;"></label>
+            <button class="btn" id="refpay_mark">勾選的標記已發放</button>
+          </div>
+        </div>
+        <div>
+          <h3 style="margin:0 0 6px;font-size:14px;">已發放<span class="muted" id="refpay_done_n" style="font-weight:400;font-size:12px;margin-left:6px;"></span></h3>
+          <div id="refpay_hist_body"></div>
+        </div>
       </div>
-      <div id="refpay_hist_body" style="display:none;margin-top:10px;"></div>
     </div>
 
   </div>
@@ -1221,6 +1232,7 @@
           <option value="pending">待補資料</option>
           <option value="done">已完結</option>
         </select>
+        <button class="btn ghost no-print" id="grease_print_list" title="把目前搜尋／篩選出來的打油紀錄，每筆印一張設備保養維修單">列印設備保養維修單（目前清單）</button>
       </div>
       <div class="table-scroll" style="max-height:320px;">
         <table>
@@ -16849,23 +16861,22 @@ function renderRefPay(){
   const list = refPayPending();
   const cnt = document.getElementById('refpay_count');
   if(cnt) cnt.textContent = list.length ? `待發 ${list.length} 筆・${n(list.reduce((s, x) => s + x.it.amount, 0))} 元` : '';
-  const mk = document.getElementById('refpay_mark');
-  if(mk) mk.style.display = list.length ? '' : 'none';
-  if(dt) dt.parentElement.style.display = list.length ? 'inline-flex' : 'none';
+  const tools = document.getElementById('refpay_tools');
+  if(tools) tools.style.display = list.length ? '' : 'none';
   body.innerHTML = list.length ? `<div class="table-scroll"><table><thead><tr>
       <th style="width:34px;"><input type="checkbox" id="refpay_all" style="width:auto;margin:0;" title="全選"></th>
-      <th>被推薦人</th><th>推薦人</th><th>階段</th><th>到期日</th><th style="text-align:right;">金額</th><th>狀態</th></tr></thead><tbody>
+      <th>被推薦人</th><th>推薦人</th><th>階段</th><th>到期日</th><th style="text-align:right;">金額</th></tr></thead><tbody>
       ${list.map(x => {
         const ok = refPayCanSave(x.r.left);
         return `<tr><td>${ok ? `<input type="checkbox" class="refpay_ck" data-k="${x.key}" style="width:auto;margin:0;">` : ''}</td>
           <td>${esc(x.r.e.name || '')}${x.r.left ? ' <span class="muted" style="font-size:11px;">已離職</span>' : ''}</td>
-          <td>${esc(x.r.e.referrer_name || '')}</td><td>滿 ${x.it.months} 個月</td><td>${esc(x.it.due)}</td>
-          <td style="text-align:right;">${n(x.it.amount)}</td>
-          <td><span class="pill ${x.it.code === 'over' ? 'red' : 'amber'}">${x.it.code === 'over' ? '已到期' : '本月到期'}</span>${ok ? '' : ' <span class="muted" style="font-size:11px;">（已離職，請到人員資料處理）</span>'}</td></tr>`;
+          <td>${esc(x.r.e.referrer_name || '')}</td><td>滿 ${x.it.months} 個月</td>
+          <td><span class="pill ${x.it.code === 'over' ? 'red' : 'amber'}" title="${x.it.code === 'over' ? '已到期' : '本月到期'}">${esc(x.it.due)}</span>${ok ? '' : '<div class="muted" style="font-size:11px;">已離職，請到人員資料處理</div>'}</td>
+          <td style="text-align:right;">${n(x.it.amount)}</td></tr>`;
       }).join('')}</tbody></table></div>`
     : '<div class="muted">目前沒有待發的推薦獎金。</div>';
   const hb = document.getElementById('refpay_hist_body');
-  if(hb && hb.style.display !== 'none') hb.innerHTML = refPayHistHtml();
+  if(hb) hb.innerHTML = refPayHistHtml();
 }
 function refPayHistHtml(){
   const rows = [];
@@ -16873,8 +16884,10 @@ function refPayHistHtml(){
     if(it.code === 'paid') rows.push({ r: r, it: it });
   }));
   rows.sort((a, b) => String(b.it.paid || '').localeCompare(String(a.it.paid || '')));
+  const dn = document.getElementById('refpay_done_n');
+  if(dn) dn.textContent = rows.length ? '共 ' + rows.length + ' 筆' : '';
   if(!rows.length) return '<div class="muted">還沒有發放紀錄。</div>';
-  return `<div class="table-scroll" style="max-height:320px;"><table><thead><tr><th>發放日</th><th>被推薦人</th><th>推薦人</th><th>階段</th><th style="text-align:right;">金額</th><th></th></tr></thead><tbody>
+  return `<div class="table-scroll" style="max-height:360px;"><table><thead><tr><th>發放日</th><th>被推薦人</th><th>推薦人</th><th>階段</th><th style="text-align:right;">金額</th><th></th></tr></thead><tbody>
     ${rows.map(x => `<tr><td>${esc(x.it.paid || x.it.paidText || '')}</td><td>${esc(x.r.e.name || '')}</td><td>${esc(x.r.e.referrer_name || '')}</td>
       <td>滿 ${x.it.months} 個月</td><td style="text-align:right;">${Number(x.it.amount || 0).toLocaleString('en-US')}</td>
       <td>${x.it.paid && refPayCanSave(x.r.left) ? `<button class="del-btn" data-refpay-undo="${(x.r.left ? 'h' : 'e') + x.r.e.id + '_' + x.it.months}">撤銷</button>` : ''}</td></tr>`).join('')}
@@ -16910,14 +16923,6 @@ function refPayMap(e){ return refPaidMap(e); }
   if(card) card.addEventListener('click', async e => {
     const t = e.target;
     if(t.id === 'refpay_all'){ card.querySelectorAll('.refpay_ck').forEach(c => { c.checked = t.checked; }); return; }
-    if(t.id === 'refpay_hist'){
-      const hb = document.getElementById('refpay_hist_body');
-      const open = hb.style.display === 'none';
-      hb.style.display = open ? '' : 'none';
-      t.textContent = open ? '收起發放紀錄' : '看發放紀錄';
-      if(open) hb.innerHTML = refPayHistHtml();
-      return;
-    }
     if(t.id === 'refpay_mark'){
       const keys = [...card.querySelectorAll('.refpay_ck:checked')].map(c => c.getAttribute('data-k'));
       if(!keys.length){ alert('請先勾要標記的那幾筆。'); return; }
@@ -20052,16 +20057,43 @@ function renderGreasePendingTable(){
     `</tr>`;
   }).join('') : '<tr><td colspan="8" class="muted">目前沒有待補費用的打油紀錄</td></tr>';
 }
+// 打油紀錄目前的搜尋／狀態篩選結果（畫面清單與「列印維修單」共用）
+function greaseFilteredRows(){
+  const all = STATE.greaseRecords || [];
+  const kw = ((document.getElementById('grease_search')||{}).value || '').trim().toUpperCase();
+  const st = (document.getElementById('grease_rec_filter')||{}).value || 'all';
+  return all.slice()
+    .sort((a,b)=> String(b.service_date||'').localeCompare(String(a.service_date||'')))
+    .filter(r => st === 'all' || (st === 'pending' ? greaseStatusOf(r) === GREASE_ST_PENDING : greaseStatusOf(r) !== GREASE_ST_PENDING))
+    .filter(r => !kw || String(r.plate||'').toUpperCase().includes(kw) || String(r.vendor_name||'').toUpperCase().includes(kw) || String(greaseReporterLabel(r)).toUpperCase().includes(kw));
+}
+// 打油紀錄轉成一張「設備保養維修單」（DGTT-P012-R07-01）拿去印，保修名稱勾「定期打油」。
+// 只是印，不寫進 maintenance_records，費用不會重複記。
+function greaseToMaintRecord(r){
+  return {
+    id: 'GR' + r.id,
+    plate: r.plate || '',
+    maintenance_date: r.service_date,
+    maintenance_type: '定期保養',
+    description: '定期打油' + (r.notes ? '：' + r.notes : ''),
+    parts_replaced: '定期打油',
+    cost: r.cost,
+    invoice_no: r.invoice_no || '',
+    vendor_name: r.vendor_name || '',
+    mileage_at_service: null,
+    requested_by_name: greaseReporterLabel(r) || '',
+    status: greaseStatusOf(r) === GREASE_ST_PENDING ? MAINT_ST_PENDING : MAINT_ST_DONE
+  };
+}
+function greasePrintRows(list){
+  if(!list || !list.length){ alert('目前清單沒有打油紀錄可以列印。'); return; }
+  mrPrint(list.map(greaseToMaintRecord));
+}
 function renderGreaseRecords(){
   const body = document.getElementById('greaseRecordBody');
   if(!body) return;
   const all = STATE.greaseRecords || [];
-  const kw = ((document.getElementById('grease_search')||{}).value || '').trim().toUpperCase();
-  const st = (document.getElementById('grease_rec_filter')||{}).value || 'all';
-  const rows = all.slice()
-    .sort((a,b)=> String(b.service_date||'').localeCompare(String(a.service_date||'')))
-    .filter(r => st === 'all' || (st === 'pending' ? greaseStatusOf(r) === GREASE_ST_PENDING : greaseStatusOf(r) !== GREASE_ST_PENDING))
-    .filter(r => !kw || String(r.plate||'').toUpperCase().includes(kw) || String(r.vendor_name||'').toUpperCase().includes(kw) || String(greaseReporterLabel(r)).toUpperCase().includes(kw));
+  const rows = greaseFilteredRows();
   const nPend = all.filter(r => greaseStatusOf(r) === GREASE_ST_PENDING).length;
   const cEl = document.getElementById('grease_rec_count');
   if(cEl) cEl.textContent = nPend ? `${all.length} 筆／待補 ${nPend}` : `${all.length} 筆`;
@@ -20079,7 +20111,7 @@ function renderGreaseRecords(){
       `<td>${esc(greaseReporterLabel(r))}</td>`+ cells +
       `<td><span class="pill ${pending ? 'amber' : 'green'}">${esc(greaseStatusOf(r))}</span></td>`+
       `<td class="muted"><div class="note-1line" title="${esc(r.notes||'')}">${esc(r.notes||'')}</div></td>`+
-      `<td>${greaseEditButtons(r, 'r', editing)} <button class="del-btn" data-del-grease="${esc(r.id)}">刪除</button></td>`+
+      `<td style="white-space:nowrap;">${greaseEditButtons(r, 'r', editing)} <button class="name-link" data-print-grease="${esc(r.id)}">印維修單</button> <button class="del-btn" data-del-grease="${esc(r.id)}">刪除</button></td>`+
     `</tr>`;
   }).join('') : '<tr><td colspan="11" class="muted">目前沒有打油紀錄</td></tr>';
 }
@@ -20166,8 +20198,18 @@ if(_grAddBtn) _grAddBtn.addEventListener('click', async () => {
         '\n\n「板架打油到期提醒」已同步重新計算。' +
         (rec.status === GREASE_ST_PENDING ? '\n這筆已列入下方「待補打油費用」，等廠商與費用回來再補登。' : ''));
 });
+{
+  const _gp = document.getElementById('grease_print_list');
+  if(_gp) _gp.addEventListener('click', () => greasePrintRows(greaseFilteredRows()));
+}
 // 打油紀錄清單與待補清單共用同一組刪除／補登處理
 async function greaseBodyClick(e){
+  const prId = e.target.getAttribute && e.target.getAttribute('data-print-grease');
+  if(prId){
+    const r = (STATE.greaseRecords || []).find(x => String(x.id) === String(prId));
+    if(r) greasePrintRows([r]);
+    return;
+  }
   const gId = e.target.getAttribute('data-del-grease');
   const editId = e.target.getAttribute('data-edit-grease');
   const cancelId = e.target.getAttribute('data-cancel-grease');
