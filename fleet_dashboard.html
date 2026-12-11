@@ -289,6 +289,39 @@
     #printArea{position:absolute;left:0;top:0;width:100%;padding:40px;}
     .no-print{display:none !important;}
   }
+  /* ===== KPI 月報（SQL_297）===== */
+  .kpi-layout{ display:grid; grid-template-columns:200px minmax(0,1fr); gap:12px; align-items:start; }
+  @media (max-width: 900px){ .kpi-layout{ grid-template-columns:minmax(0,1fr); } }
+  .kpi-side{ border:1px solid var(--line,#e5ddd0); border-radius:12px; padding:6px; }
+  .kpi-dept{ display:flex; justify-content:space-between; align-items:center; gap:6px; padding:8px 9px; border-radius:9px; cursor:pointer; font-size:13.5px; }
+  .kpi-dept:hover{ background:#FBF7F1; }
+  .kpi-dept.on{ background:var(--navy-900,#1F2A37); color:#fff; }
+  .kpi-dept small{ font-size:10.5px; border-radius:99px; padding:1px 7px; background:#E8F5E9; color:#2E7D32; white-space:nowrap; }
+  .kpi-dept small.bad{ background:#FDECEA; color:#C0392B; }
+  .kpi-dept small.todo{ background:#FFF4E5; color:#B26A00; }
+  table.kpi-inp{ width:100%; border-collapse:collapse; }
+  table.kpi-inp th, table.kpi-inp td{ border-bottom:1px solid var(--line,#e5ddd0); padding:7px 6px; text-align:left; vertical-align:top; }
+  table.kpi-inp th{ font-size:12px; color:var(--text-3,#6B7280); }
+  table.kpi-inp input[type=number]{ width:86px; }
+  .kpi-fld{ display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; }
+  .kpi-fld label{ display:inline-flex; align-items:center; gap:4px; font-size:12.5px; color:var(--text-3,#6B7280); font-weight:400; }
+  .kpi-prior{ font-size:11.5px; color:var(--text-3,#6B7280); margin-top:4px; }
+  .kpi-pill{ display:inline-block; font-size:11.5px; border-radius:99px; padding:2px 8px; white-space:nowrap; background:#F1EDE6; color:#6B7280; }
+  .kpi-pill.ok{ background:#E8F5E9; color:#2E7D32; } .kpi-pill.ng{ background:#FDECEA; color:#C0392B; }
+  .kpi-pill.sys{ background:#E8F0FB; color:#1F5FA8; }
+  /* 列印表單：A4 橫式 */
+  .kpi-sheet{ background:#fff; width:277mm; color:#000; font-family:'標楷體','DFKai-SB','BiauKai',serif; box-sizing:border-box; }
+  .kpi-sheet .h1{ text-align:center; font-size:17px; font-weight:700; }
+  .kpi-sheet .h2{ text-align:center; font-size:20px; font-weight:700; margin:2px 0 6px; }
+  .kpi-sheet .meta{ display:flex; justify-content:space-between; font-size:13px; margin-bottom:3px; }
+  .kpi-sheet table{ width:100%!important; border-collapse:collapse!important; table-layout:fixed!important; font-size:12px!important; }
+  .kpi-sheet th, .kpi-sheet td{ border:1px solid #000!important; padding:3px 4px!important; text-align:center!important; vertical-align:middle!important;
+    white-space:pre-line!important; word-break:break-all; background:#fff!important; color:#000!important; font-family:inherit!important; }
+  .kpi-sheet td.l{ text-align:left!important; }
+  .kpi-sheet tr.sig td{ height:22mm; }
+  .kpi-sheet td.ng{ font-weight:700!important; text-decoration:underline; }
+  .kpi-sheet .foot{ text-align:right; font-size:11px; margin-top:3px; }
+  @media print{ .kpi-sheet{ page-break-after:always; width:auto; } .kpi-sheet:last-child{ page-break-after:auto; } }
   /* ===== 設備保養維修單（DGTT-P012-R07-01）列印版面 =====
      容器直接掛在 <body> 底下，不放在任何分頁面板裡。
      面板 display:none 的時候裡面的東西不會被排版，只切 visibility 蓋不掉，印出來是白紙。 */
@@ -3101,6 +3134,31 @@
     </div>
 
     <div id="printArea"></div>
+
+    <div class="card no-print" id="kpiCard" style="margin-top:18px;">
+      <h2>KPI 月報（過程監督、量測與分析評估管理表）<span class="count-badge" id="kpi_badge"></span></h2>
+      <div class="muted" style="margin-bottom:10px;">選年度、月份，左邊選部門，只填本月的數字；累計、績效%、達不達標自動算。填完按「儲存這個部門」，全部填好按「列印全部部門」，A4 橫式一個部門一頁（DGTT-P005-R03-01）。</div>
+      <div class="toolbar" style="flex-wrap:wrap;gap:8px;">
+        <label class="muted" style="display:inline-flex;align-items:center;gap:6px;">年度<select id="kpi_yr"></select></label>
+        <label class="muted" style="display:inline-flex;align-items:center;gap:6px;">月份<select id="kpi_mo"></select></label>
+        <label class="muted" style="display:inline-flex;align-items:center;gap:6px;">制訂日期<input type="date" id="kpi_made" style="max-width:160px;"></label>
+        <span style="flex:1"></span>
+        <button class="btn ghost" id="kpi_print_one">列印這個部門</button>
+        <button class="btn" id="kpi_print_all">列印全部部門</button>
+      </div>
+      <div class="kpi-layout" style="margin-top:10px;">
+        <div class="kpi-side" id="kpi_side"></div>
+        <div id="kpi_main"><div class="muted">切到這個分頁就會自動載入。</div></div>
+      </div>
+      <div style="margin-top:14px;">
+        <h3 style="margin:0 0 6px;font-size:14px;">本月未達標<span class="muted" style="font-weight:400;font-size:12px;margin-left:6px;">所有部門裡，這個月績效低於指標的項目（開不符合會議、寫改善用）</span></h3>
+        <div id="kpi_ng"></div>
+      </div>
+      <div style="margin-top:14px;">
+        <button class="btn ghost" id="kpi_prev_btn">看列印預覽</button>
+        <div id="kpi_preview" style="display:none;overflow:auto;margin-top:10px;"></div>
+      </div>
+    </div>
 
     <div class="card no-print" style="margin-top:18px;">
       <h2>表單清單管理<span class="count-badge" id="fh_count"></span></h2>
@@ -16974,6 +17032,423 @@ function referralBonusCsv(){
     .concat(...ms.map(m => { const it = r.s.items.find(x => x.months === m); return it ? [it.due, String(it.amount), it.status] : ['', '', '']; }),
             [String(r.s.pendingAmt || 0)]));
   return csvLines(head, out);
+}
+// ===== KPI 月報（DGTT-P005-R03-01 過程監督、量測與分析評估管理表，SQL_297）=====
+// 三張表：kpi_depts 部門、kpi_items 各部門的項目、kpi_values 每月的數字（month=0＝Excel 匯入的前期累計，extra.through＝累計到幾月）。
+// 類型：r 比率（la 應／lb 已，績效＝已÷應）　od 完成／逾期（完成÷(完成＋逾期)）　sub 多個子項比率加總
+//       cnt 件數上限（≦limit_n 達成）　loss 遺失率（遺失÷應盤 ≦ limit_n%）　score 分數（≧limit_n）　qty 只記數量　cost 成本降低
+// months 有值的項目只在那幾個月要填，其他月份印「應執行:0 已執行:0／NA」。
+const KPI = { loaded:false, depts:[], items:[], vals:[], yr:null, mo:null, dept:null, edit:{}, mode:'fill', open:{}, itemEdit:{} };
+const KPI_TYPES = { r:'比率（應／已）', od:'完成／逾期', cnt:'件數上限', loss:'遺失率', score:'分數', qty:'只記數量' };
+function kpiNum(v){ return v === null || v === undefined || v === '' || isNaN(Number(v)) ? 0 : Number(v); }
+function kpiPct(v){ return v == null ? 'NA' : (Math.round(v * 1000) / 10).toString().replace(/\.0$/, '') + '%'; }
+function kpiFmt(v){ return Number(v || 0).toLocaleString('en-US'); }
+function kpiRow(itemId, m){ return KPI.vals.find(r => r.item_id === itemId && r.year_roc === KPI.yr && r.month === m) || null; }
+function kpiMonths(it){ return Array.isArray(it.months) && it.months.length ? it.months.map(Number) : null; }
+function kpiActive(it){ const ms = kpiMonths(it); return !ms || ms.indexOf(KPI.mo) >= 0; }
+function kpiDeptItems(deptId){ return KPI.items.filter(i => i.dept_id === deptId && i.active !== false).sort((a, b) => (a.sort || 0) - (b.sort || 0)); }
+function kpiExtra(r){ let x = r && r.extra; if(typeof x === 'string'){ try{ x = JSON.parse(x); }catch(_){ x = null; } } return x || {}; }
+function kpiSubs(r){ let x = r && r.subs; if(typeof x === 'string'){ try{ x = JSON.parse(x); }catch(_){ x = null; } } return Array.isArray(x) ? x : []; }
+// 本月的值：有改過就用改過的，沒有就用雲端存的
+function kpiCur(it){
+  const e = KPI.edit[it.item_id];
+  if(e) return e;
+  const r = kpiRow(it.item_id, KPI.mo);
+  return r ? { a:r.a, b:r.b, v:r.v, subs:kpiSubs(r), extra:kpiExtra(r) } : { a:null, b:null, v:null, subs:[], extra:{} };
+}
+// 上個月為止的累計：前期累計（month 0）＋之後到上個月逐月存的
+function kpiPrior(it){
+  const op = kpiRow(it.item_id, 0), ox = kpiExtra(op);
+  const through = op && ox.through != null && Number(ox.through) < KPI.mo ? Number(ox.through) : 0;
+  const useOp = !!(op && through);
+  const out = { a:0, b:0, v:0, subs:[], n:0, rates:[], last:null, through: useOp ? through : 0, hasOp: useOp };
+  const add = r => {
+    out.a += kpiNum(r.a); out.b += kpiNum(r.b); out.v += kpiNum(r.v);
+    kpiSubs(r).forEach((s, k) => { out.subs[k] = out.subs[k] || [0, 0]; out.subs[k][0] += kpiNum(s && s[0]); out.subs[k][1] += kpiNum(s && s[1]); });
+  };
+  if(useOp){ add(op); out.n = kpiNum(ox.n) || through; if(it.type === 'cost'){ out.rateSum = kpiNum(op.v) * out.n; } if(it.type === 'score' && op.v != null) out.last = Number(op.v); }
+  out.rateSum = out.rateSum || 0;
+  KPI.vals.filter(r => r.item_id === it.item_id && r.year_roc === KPI.yr && r.month > (useOp ? through : 0) && r.month < KPI.mo)
+    .sort((a, b) => a.month - b.month).forEach(r => {
+      if(it.type === 'cost'){ if(r.v != null){ out.rateSum += Number(r.v); out.n++; } return; }
+      if(it.type === 'score'){ if(r.v != null) out.last = Number(r.v); return; }
+      add(r);
+    });
+  return out;
+}
+function kpiCostRates(x){
+  const fee = kpiNum(x.fee), km = kpiNum(x.km), hr = kpiNum(x.hr), pf = kpiNum(x.pfee), pk = kpiNum(x.pkm), ph = kpiNum(x.phr);
+  if(!fee || !km || !hr || !pf || !pk || !ph) return null;
+  const kmNow = fee / km, kmBase = pf / pk, hrNow = fee / hr, hrBase = pf / ph;
+  const rKm = (kmBase - kmNow) / kmBase, rHr = (hrBase - hrNow) / hrBase;
+  return { rKm, rHr, r:(rKm + rHr) / 2, kmNow, kmBase, hrNow, hrBase };
+}
+function kpiCostLabel(v){ return v == null ? 'NA' : (v < -0.008 ? '未達標' : (v > 0.01 ? '超越目標' : '達標')); }
+// 一個項目這個月的結果：m 本月實績文字、mp 本月績效、c 累計實績文字、cp 累計績效、okM/okC 達標（null＝不判斷）
+function kpiCalc(it){
+  const on = kpiActive(it), cur = kpiCur(it), pr = kpiPrior(it), t = it.type;
+  const goal = it.goal != null && it.goal !== '' ? Number(it.goal) : 1, lim = kpiNum(it.limit_n), u = it.unit || '';
+  if(t === 'r' || t === 'od' || t === 'loss'){
+    const c = on ? [kpiNum(cur.a), kpiNum(cur.b)] : [0, 0], cum = [pr.a + c[0], pr.b + c[1]];
+    const rate = x => t === 'od' ? ((x[0] + x[1]) ? x[0] / (x[0] + x[1]) : null) : (x[0] ? x[1] / x[0] : null);
+    const ok = v => v == null ? null : (t === 'loss' ? v * 100 <= lim + 1e-9 : v >= goal - 1e-9);
+    const txt = x => `${it.la || '應執行'}：${kpiFmt(x[0])}${u}\n${it.lb || '已執行'}：${kpiFmt(x[1])}${u}`;
+    const r = rate(c), rc = rate(cum);
+    return { m: txt(c), mp: on ? kpiPct(r) : 'NA', c: txt(cum), cp: kpiPct(rc), okM: on ? ok(r) : null, okC: ok(rc) };
+  }
+  if(t === 'sub'){
+    const names = it.subs || [];
+    const cs = names.map((_, k) => on ? [kpiNum((cur.subs[k] || [])[0]), kpiNum((cur.subs[k] || [])[1])] : [0, 0]);
+    const cums = names.map((_, k) => [kpiNum((pr.subs[k] || [])[0]) + cs[k][0], kpiNum((pr.subs[k] || [])[1]) + cs[k][1]]);
+    const tot = arr => arr.reduce((s, x) => [s[0] + x[0], s[1] + x[1]], [0, 0]);
+    const tm = tot(cs), tc = tot(cums), r = tm[0] ? tm[1] / tm[0] : null, rc = tc[0] ? tc[1] / tc[0] : null;
+    const line = x => `${it.la || '應執行'}:${kpiFmt(x[0])}  ${it.lb || '已執行'}:${kpiFmt(x[1])}`;
+    return { m: cs.map(line).join('\n'), mp: kpiPct(r), c: cums.map(line).join('\n'), cp: kpiPct(rc),
+             okM: r == null ? null : r >= goal - 1e-9, okC: rc == null ? null : rc >= goal - 1e-9 };
+  }
+  if(t === 'cnt'){
+    const c = on ? kpiNum(cur.v) : 0, cum = pr.v + c;
+    return { m: c + '件', mp: c <= lim ? '100%' : '未達成', c: cum + '件', cp: cum <= lim ? '100%' : '未達成', okM: c <= lim, okC: cum <= lim };
+  }
+  if(t === 'qty'){
+    const c = on ? kpiNum(cur.v) : 0;
+    return { m: c + u, mp: 'NA', c: (pr.v + c) + u, cp: '100%', okM: null, okC: null };
+  }
+  if(t === 'score'){
+    const v = on && cur.v != null && cur.v !== '' ? Number(cur.v) : null, last = v != null ? v : pr.last;
+    return { m: v == null ? 'NA' : v + '分', mp: v == null ? 'NA' : (v >= lim ? '100%' : '未達成'),
+             c: last == null ? 'NA' : last + '分', cp: last == null ? 'NA' : (last >= lim ? '100%' : '未達成'),
+             okM: v == null ? null : v >= lim, okC: last == null ? null : last >= lim };
+  }
+  if(t === 'cost'){
+    const x = cur.extra || {}, k = kpiCostRates(x);
+    const avg = k ? (pr.rateSum + k.r) / (pr.n + 1) : (pr.n ? pr.rateSum / pr.n : null);
+    return { m: k ? `公里成本降低 ${kpiPct(k.rKm)}\n工時成本降低 ${kpiPct(k.rHr)}\n平均 ${kpiPct(k.r)}` : '資料未齊',
+             mp: k ? kpiCostLabel(k.r) : 'NA', c: avg == null ? 'NA' : `1～${KPI.mo}月平均 ${kpiPct(avg)}`, cp: kpiCostLabel(avg),
+             okM: k ? k.r >= -0.008 : null, okC: avg == null ? null : avg >= -0.008, k: k, rate: k ? k.r : null };
+  }
+  return { m:'', mp:'', c:'', cp:'', okM:null, okC:null };
+}
+// 這個部門這個月填了沒、幾項沒達標
+function kpiDeptState(d){
+  const items = kpiDeptItems(d.dept_id);
+  const need = items.filter(it => kpiActive(it) && it.type !== 'score');
+  const filled = need.filter(it => KPI.edit[it.item_id] || kpiRow(it.item_id, KPI.mo)).length;
+  const bad = items.filter(it => kpiCalc(it).okM === false).length;
+  if(filled < need.length) return { cls:'todo', t: `未填 ${need.length - filled}` };
+  return bad ? { cls:'bad', t: bad + ' 項未達標' } : { cls:'', t:'已填' };
+}
+async function kpiLoad(force){
+  if(KPI.loaded && !force){ kpiRender(); return; }
+  if(KPI.yr == null){ const d = new Date(); let y = d.getFullYear() - 1911, m = d.getMonth(); if(m === 0){ y--; m = 12; } KPI.yr = y; KPI.mo = m; }
+  try{
+    const [d, i, v] = await Promise.all([
+      supaFetch('kpi_depts?select=*&order=sort.asc'),
+      supaFetch('kpi_items?select=*&order=dept_id.asc,sort.asc'),
+      supaFetchAll('kpi_values?select=*&year_roc=eq.' + KPI.yr + '&order=value_id.asc')]);
+    KPI.depts = (d || []).filter(x => x.active !== false); KPI.items = i || []; KPI.vals = v || [];
+    if(!KPI.dept || !KPI.depts.some(x => x.dept_id === KPI.dept)) KPI.dept = KPI.depts.length ? KPI.depts[0].dept_id : null;
+    KPI.loaded = true;
+  }catch(e){
+    document.getElementById('kpi_main').innerHTML = '<div class="muted" style="color:var(--red);">讀不到 KPI 資料表：' + esc(e.message) + '<br>請先在 Supabase 執行 SQL_297。</div>';
+    return;
+  }
+  kpiRender();
+}
+function kpiRender(){
+  const yr = document.getElementById('kpi_yr'), mo = document.getElementById('kpi_mo'), made = document.getElementById('kpi_made');
+  if(!yr) return;
+  const y0 = new Date().getFullYear() - 1911;
+  yr.innerHTML = [y0 - 1, y0, y0 + 1].map(y => `<option value="${y}"${y === KPI.yr ? ' selected' : ''}>${y}</option>`).join('');
+  mo.innerHTML = Array.from({length:12}, (_, k) => `<option value="${k + 1}"${k + 1 === KPI.mo ? ' selected' : ''}>${k + 1} 月</option>`).join('');
+  if(made && !made.value) made.value = todayISO();
+  document.getElementById('kpi_side').innerHTML = KPI.depts.map(d => { const s = kpiDeptState(d);
+    return `<div class="kpi-dept${d.dept_id === KPI.dept ? ' on' : ''}" data-kpi-dept="${d.dept_id}"><span>${esc(d.name)}</span><small class="${s.cls}">${esc(s.t)}</small></div>`; }).join('')
+    || '<div class="muted" style="padding:8px;">還沒有部門</div>';
+  const dirty = Object.keys(KPI.edit).length;
+  const bd = document.getElementById('kpi_badge'); if(bd) bd.textContent = dirty ? dirty + ' 項還沒存' : '';
+  kpiRenderMain(); kpiRenderNg();
+  const pv = document.getElementById('kpi_preview');
+  if(pv && pv.style.display !== 'none') pv.innerHTML = kpiSheetHtml(KPI.depts.find(x => x.dept_id === KPI.dept));
+}
+function kpiIn(key, v, w){ return `<input type="number" step="any" data-kpi-in="${key}" value="${v == null ? '' : esc(String(v))}" style="width:${w || 86}px">`; }
+function kpiPillHtml(ok, t){ return `<span class="kpi-pill ${ok === true ? 'ok' : ok === false ? 'ng' : ''}">${esc(t)}</span>`; }
+function kpiRenderMain(){
+  const box = document.getElementById('kpi_main'); if(!box) return;
+  const d = KPI.depts.find(x => x.dept_id === KPI.dept);
+  if(!d){ box.innerHTML = '<div class="muted">沒有部門資料。</div>'; return; }
+  const items = kpiDeptItems(d.dept_id);
+  const tabs = `<div class="toolbar" style="gap:6px;margin:0 0 6px;">
+      ${[['fill','填本月'],['open','前期累計'],['items','編輯項目']].map(x => `<button class="btn${KPI.mode === x[0] ? '' : ' ghost'}" data-kpi-mode="${x[0]}" style="padding:6px 12px;">${x[1]}</button>`).join('')}
+      <span style="flex:1"></span>
+      ${KPI.mode === 'fill' ? `<button class="btn ghost" id="kpi_sys">系統帶入</button><button class="btn" id="kpi_save">儲存這個部門</button>` : ''}
+      ${KPI.mode === 'open' ? `<button class="btn" id="kpi_save_open">儲存前期累計</button>` : ''}
+      ${KPI.mode === 'items' ? `<button class="btn" id="kpi_save_items">儲存項目</button>` : ''}
+    </div>`;
+  if(KPI.mode === 'items'){ box.innerHTML = tabs + kpiItemsHtml(d, items); return; }
+  if(KPI.mode === 'open'){ box.innerHTML = tabs + kpiOpenHtml(d, items); return; }
+  const rows = items.map(it => {
+    const r = kpiCalc(it), on = kpiActive(it), cur = kpiCur(it), pr = kpiPrior(it), id = it.item_id;
+    const src = it.sys_key ? `<span class="kpi-pill sys">${it.sys_key === 'cost' ? '公里、工時可系統帶入' : '應稽核件數可系統帶入'}</span>` : '';
+    let f = '';
+    if(!on) f = `<span class="muted">${esc(it.timing || '')}才要填，這個月印 NA</span>`;
+    else if(it.type === 'r' || it.type === 'od' || it.type === 'loss')
+      f = `<div class="kpi-fld"><label>${esc(it.la || '應執行')}${kpiIn(id + '|a', cur.a)}</label><label>${esc(it.lb || '已執行')}${kpiIn(id + '|b', cur.b)}</label></div>
+           <div class="kpi-prior">上月止累計：${esc(it.la || '應執行')} ${kpiFmt(pr.a)}／${esc(it.lb || '已執行')} ${kpiFmt(pr.b)}</div>`;
+    else if(it.type === 'sub')
+      f = (it.subs || []).map((nm, k) => `<div class="kpi-fld" style="margin-bottom:3px;"><span style="width:60px;font-size:12.5px;">${esc(nm)}</span>
+           <label>${esc(it.la || '應')}${kpiIn(id + '|sa|' + k, (cur.subs[k] || [])[0], 70)}</label><label>${esc(it.lb || '已')}${kpiIn(id + '|sb|' + k, (cur.subs[k] || [])[1], 70)}</label>
+           <span class="muted" style="font-size:11px;">累計 ${kpiFmt((pr.subs[k] || [])[0])}／${kpiFmt((pr.subs[k] || [])[1])}</span></div>`).join('');
+    else if(it.type === 'cnt') f = `<div class="kpi-fld"><label>本月件數${kpiIn(id + '|v', cur.v)}</label></div><div class="kpi-prior">上月止累計 ${pr.v} 件，上限 ${kpiNum(it.limit_n)} 件</div>`;
+    else if(it.type === 'qty') f = `<div class="kpi-fld"><label>本月${esc(it.unit || '')}數${kpiIn(id + '|v', cur.v)}</label></div><div class="kpi-prior">上月止累計 ${pr.v} ${esc(it.unit || '')}</div>`;
+    else if(it.type === 'score') f = `<div class="kpi-fld"><label>分數（這個月沒有就留空）${kpiIn(id + '|v', cur.v)}</label></div>`;
+    else if(it.type === 'cost'){
+      const x = cur.extra || {}, k = r.k;
+      f = `<div class="kpi-fld"><label>本月運費${kpiIn(id + '|x|fee', x.fee, 110)}</label><label>總公里${kpiIn(id + '|x|km', x.km, 90)}</label><label>總工時${kpiIn(id + '|x|hr', x.hr, 80)}</label></div>
+           <div class="kpi-fld" style="margin-top:4px;"><label>上月運費${kpiIn(id + '|x|pfee', x.pfee, 110)}</label><label>上月公里${kpiIn(id + '|x|pkm', x.pkm, 90)}</label><label>上月工時${kpiIn(id + '|x|phr', x.phr, 80)}</label></div>
+           <div class="kpi-prior">${k ? `公里成本 ${k.kmBase.toFixed(2)} → ${k.kmNow.toFixed(2)}，工時成本 ${k.hrBase.toFixed(0)} → ${k.hrNow.toFixed(0)}` : '六格都填才算得出來；公里、工時按「系統帶入」從工時統計抓'}　前 ${pr.n} 個月平均 ${pr.n ? kpiPct(pr.rateSum / pr.n) : 'NA'}</div>`;
+    }
+    return `<tr><td>${it.sort || ''}</td><td><b>${esc(String(it.item || '').replace(/\n/g, ''))}</b><div class="muted" style="font-size:12px;">${esc(it.proc || '')}・指標 ${esc(String(it.target || '').split('\n').pop())}・${esc(it.timing || '')}</div>${src}</td>
+      <td>${f}</td><td>${kpiPillHtml(r.okM, r.mp)}</td><td>${kpiPillHtml(r.okC, r.cp)}</td></tr>`;
+  }).join('');
+  const st = kpiDeptState(d);
+  box.innerHTML = tabs + `<div class="muted" style="margin-bottom:4px;">${esc(d.name)}　${KPI.yr} 年 ${KPI.mo} 月　${st.cls === 'todo' ? '・' + esc(st.t) + ' 項' : ''}</div>
+    <div class="table-scroll"><table class="kpi-inp"><thead><tr><th style="width:30px;">NO</th><th style="width:30%;">項目</th><th>本月要填的</th><th style="width:86px;">本月績效</th><th style="width:86px;">累計績效</th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="5" class="empty">這個部門沒有項目，到「編輯項目」新增</td></tr>'}</tbody></table></div>`;
+}
+function kpiOpenHtml(d, items){
+  const th = Math.max(0, ...items.map(it => kpiNum(kpiExtra(kpiRow(it.item_id, 0)).through)));
+  const cur = KPI.open.through != null ? KPI.open.through : (th || Math.max(0, KPI.mo - 1));
+  const val = (it, f, k) => { const e = KPI.open[it.item_id], r = kpiRow(it.item_id, 0);
+    if(f === 'sub'){ const s = e ? e.subs : kpiSubs(r); return (s[k[0]] || [])[k[1]]; }
+    return e ? e[f] : (r ? r[f] : null); };
+  const inp = (it, f, k, w) => `<input type="number" step="any" data-kpi-op="${it.item_id}|${f}${k ? '|' + k.join('|') : ''}" value="${val(it, f, k) == null ? '' : esc(String(val(it, f, k)))}" style="width:${w || 86}px">`;
+  const rows = items.map(it => {
+    let f = '';
+    if(it.type === 'r' || it.type === 'od' || it.type === 'loss') f = `<label>${esc(it.la || '應執行')}${inp(it, 'a')}</label><label>${esc(it.lb || '已執行')}${inp(it, 'b')}</label>`;
+    else if(it.type === 'sub') f = (it.subs || []).map((nm, k) => `<div>${esc(nm)}：<label>${esc(it.la || '應')}${inp(it, 'sub', [k, 0], 70)}</label><label>${esc(it.lb || '已')}${inp(it, 'sub', [k, 1], 70)}</label></div>`).join('');
+    else if(it.type === 'cnt' || it.type === 'qty') f = `<label>累計${esc(it.type === 'cnt' ? '件' : (it.unit || ''))}數${inp(it, 'v')}</label>`;
+    else if(it.type === 'score') f = `<label>最近一次分數${inp(it, 'v')}</label>`;
+    else if(it.type === 'cost') f = `<label>平均降低率（例 0.0014＝0.14%）${inp(it, 'v', null, 110)}</label>`;
+    return `<tr><td>${it.sort || ''}</td><td>${esc(String(it.item || '').replace(/\n/g, ''))}</td><td><div class="kpi-fld">${f}</div></td></tr>`;
+  }).join('');
+  return `<div class="muted" style="margin-bottom:6px;">系統上線前已經登在 Excel 的數字，合計成一筆「前期累計」。之後每個月填的會接著往上加。</div>
+    <label class="muted" style="display:inline-flex;align-items:center;gap:6px;margin-bottom:6px;">前期累計是 1 月到<select id="kpi_op_through">${Array.from({length:12}, (_, k) => `<option value="${k}"${k === cur ? ' selected' : ''}>${k === 0 ? '（沒有前期）' : k + ' 月'}</option>`).join('')}</select></label>
+    <div class="table-scroll"><table class="kpi-inp"><thead><tr><th style="width:30px;">NO</th><th style="width:30%;">項目</th><th>1～${cur} 月合計</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function kpiItemsHtml(d, items){
+  const all = KPI.items.filter(i => i.dept_id === d.dept_id).sort((a, b) => (a.sort || 0) - (b.sort || 0));
+  const val = (it, f) => { const e = KPI.itemEdit[it.item_id]; return e && f in e ? e[f] : it[f]; };
+  const t = (it, f, w) => `<input data-kpi-it="${it.item_id}|${f}" value="${esc(val(it, f) == null ? '' : String(val(it, f)))}" style="width:${w || 120}px">`;
+  const ta = (it, f) => `<textarea data-kpi-it="${it.item_id}|${f}" rows="2" style="width:180px;font-size:12px;">${esc(val(it, f) || '')}</textarea>`;
+  return `<div class="muted" style="margin-bottom:6px;">改的是印出來的文字。項目的類型（怎麼算）新增後不能改；不用的項目把「使用」取消勾選，舊資料會留著。</div>
+    <div class="kpi-fld" style="margin-bottom:8px;"><label>表頭<input id="kpi_d_title" value="${esc(d.title || '')}" style="width:160px;"></label><label>中間簽核欄<input id="kpi_d_sign" value="${esc(d.sign_label || '')}" style="width:120px;"></label></div>
+    <div class="table-scroll"><table class="kpi-inp"><thead><tr><th>NO</th><th>過程名稱</th><th>監督量測項目</th><th>指標</th><th>計算方法</th><th>監測人員</th><th>時機</th><th>評估人員</th><th>欄位名稱</th><th>使用</th></tr></thead><tbody>
+    ${all.map(it => `<tr><td>${t(it, 'sort', 44)}</td><td>${t(it, 'proc', 110)}</td><td>${ta(it, 'item')}</td><td>${t(it, 'target', 80)}</td><td>${ta(it, 'method')}</td><td>${t(it, 'who', 90)}</td><td>${t(it, 'timing', 80)}</td><td>${t(it, 'owner', 70)}</td>
+      <td>${['r', 'od', 'loss', 'sub'].indexOf(it.type) >= 0 ? t(it, 'la', 80) + '<br>' + t(it, 'lb', 80) : '<span class="muted">' + esc(KPI_TYPES[it.type] || it.type) + '</span>'}</td>
+      <td><input type="checkbox" data-kpi-it="${it.item_id}|active"${val(it, 'active') === false ? '' : ' checked'} style="width:auto;margin:0;"></td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="kpi-fld" style="margin-top:10px;"><b style="font-size:13px;">新增項目</b>
+      <label>類型<select id="kpi_new_type">${Object.keys(KPI_TYPES).map(k => `<option value="${k}">${KPI_TYPES[k]}</option>`).join('')}</select></label>
+      <label>項目名稱<input id="kpi_new_item" style="width:200px;"></label><label>指標<input id="kpi_new_target" placeholder="例：100%、≦2件" style="width:100px;"></label>
+      <button class="btn ghost" id="kpi_new_add">新增</button></div>`;
+}
+function kpiSheetHtml(d){
+  if(!d) return '';
+  const made = (document.getElementById('kpi_made') || {}).value || todayISO();
+  const madeRoc = (Number(made.slice(0, 4)) - 1911) + '/' + made.slice(5, 7) + '/' + made.slice(8, 10);
+  const W = [4.5, 14, 17, 7, 19, 9, 6, 15, 8, 15, 8, 9];
+  const rows = kpiDeptItems(d.dept_id).map(it => { const r = kpiCalc(it); const ng = v => v === false ? ' class="ng"' : '';
+    return `<tr><td>${it.sort || ''}</td><td>${esc(it.proc || '')}</td><td>${esc(it.item || '')}</td><td>${esc(it.target || '')}</td><td class="l">${esc(it.method || '')}</td><td>${esc(it.who || '')}</td><td>${esc(it.timing || '')}</td>
+      <td>${esc(r.m)}</td><td${ng(r.okM)}>${esc(r.mp)}</td><td>${esc(r.c)}</td><td${ng(r.okC)}>${esc(r.cp)}</td><td>${esc(it.owner || '')}</td></tr>`; }).join('');
+  return `<div class="kpi-sheet">
+    <div class="h1">${esc(d.title || '')}</div>
+    <div class="h2">${KPI.yr} 年度過程監督、量測與分析評估管理表（${KPI.mo} 月）</div>
+    <div class="meta"><span>部門別：${esc(d.name)}</span><span>制訂日期：${esc(madeRoc)}</span></div>
+    <table><colgroup>${W.map(w => `<col style="width:${w}%">`).join('')}</colgroup>
+      <tr><th rowspan="2">NO</th><th rowspan="2">過程名稱</th><th colspan="5">監督、量測資訊</th><th colspan="2">當月績效</th><th colspan="2">當年度累計績效</th><th rowspan="2">評估人員<br>(過程負責人)</th></tr>
+      <tr><th>應監督、量測項目</th><th>指標</th><th>計算方法</th><th>監測人員</th><th>時機</th><th>本月實績</th><th>績效%<br>(指標達成率)</th><th>累計實績</th><th>績效%<br>(指標達成率)</th></tr>
+      ${rows}
+      <tr><th colspan="4">總經理</th><th colspan="4">${esc(d.sign_label || '')}</th><th colspan="4">部門主管</th></tr>
+      <tr class="sig"><td colspan="4"></td><td colspan="4"></td><td colspan="4"></td></tr>
+    </table>
+    <div class="foot">表單編號：DGTT-P005-R03-01</div></div>`;
+}
+function kpiRenderNg(){
+  const box = document.getElementById('kpi_ng'); if(!box) return;
+  const list = [];
+  KPI.depts.forEach(d => kpiDeptItems(d.dept_id).forEach(it => { const r = kpiCalc(it);
+    if(r.okM === false) list.push(`<tr><td>${esc(d.name)}</td><td>${esc(String(it.item || '').replace(/\n/g, ''))}</td><td>${esc(String(it.target || '').split('\n').pop())}</td><td>${esc(r.m.replace(/\n/g, '　'))}</td><td>${kpiPillHtml(false, r.mp)}</td></tr>`); }));
+  box.innerHTML = list.length ? `<div class="table-scroll"><table class="kpi-inp"><thead><tr><th>部門</th><th>項目</th><th>指標</th><th>本月實績</th><th>績效</th></tr></thead><tbody>${list.join('')}</tbody></table></div>`
+    : '<div class="muted">這個月沒有未達標的項目。</div>';
+}
+function kpiPrint(depts){
+  if(Object.keys(KPI.edit).length && !confirm('還有 ' + Object.keys(KPI.edit).length + ' 項改過還沒存。\n印出來會用畫面上的數字，但沒存的下次打開就不見了。\n\n仍要列印嗎？')) return;
+  let area = document.getElementById('mrPrintRoot');
+  if(!area){ area = document.createElement('div'); area.id = 'mrPrintRoot'; document.body.appendChild(area); }
+  area.innerHTML = '<style>@media print{ @page{ size:A4 landscape; margin:8mm; } }</style>' + depts.map(kpiSheetHtml).join('');
+  document.documentElement.classList.add('mr-printing');
+  const fin = () => { document.documentElement.classList.remove('mr-printing'); area.innerHTML = ''; };
+  window.addEventListener('afterprint', fin, { once:true });
+  setTimeout(() => { window.print(); setTimeout(fin, 1500); }, 150);
+}
+// 系統帶入：調度成本的公里、工時（工時統計的月度工時）；環安衛應稽核件數（在職直接人員 ÷ 5，無條件進位）
+function kpiSysFill(){
+  const d = KPI.depts.find(x => x.dept_id === KPI.dept); if(!d) return;
+  const msg = [];
+  kpiDeptItems(d.dept_id).forEach(it => {
+    if(!it.sys_key || !kpiActive(it)) return;
+    const e = KPI.edit[it.item_id] = JSON.parse(JSON.stringify(kpiCur(it)));
+    if(it.sys_key === 'cost'){
+      const wm = (y, m) => (STATE.workHourMonthly || []).find(r => Number(r.year_roc) === y && Number(r.month) === m && !r.is_cumulative);
+      const py = KPI.mo === 1 ? KPI.yr - 1 : KPI.yr, pm = KPI.mo === 1 ? 12 : KPI.mo - 1;
+      const a = wm(KPI.yr, KPI.mo), b = wm(py, pm), prev = kpiRow(it.item_id, KPI.mo - 1);
+      e.extra = e.extra || {};
+      if(a){ e.extra.km = Number(a.total_km); e.extra.hr = Number(a.total_hours); }
+      if(b){ e.extra.pkm = Number(b.total_km); e.extra.phr = Number(b.total_hours); }
+      if(prev && kpiExtra(prev).fee != null && e.extra.pfee == null) e.extra.pfee = kpiExtra(prev).fee;
+      msg.push(it.item.replace(/\n/g, '') + '：' + (a ? '本月公里、工時已帶入' : '工時統計還沒有 ' + KPI.yr + '年' + KPI.mo + '月') + '；' + (b ? '上月已帶入' : '工時統計沒有上個月'));
+    }
+    if(it.sys_key === 'audit5'){
+      const n = (STATE.employees || []).filter(x => x.status === '在職' && x.employee_type === '直接').length;
+      e.a = Math.ceil(n / 5);
+      msg.push(it.item.replace(/\n/g, '') + '：在職直接人員 ' + n + ' 人 → 應稽核 ' + e.a + ' 件');
+    }
+  });
+  kpiRender();
+  alert(msg.length ? '已帶入（還沒存檔）：\n\n' + msg.join('\n') : '這個部門這個月沒有可以系統帶入的項目。');
+}
+async function kpiSaveDept(){
+  const d = KPI.depts.find(x => x.dept_id === KPI.dept); if(!d) return;
+  const ids = kpiDeptItems(d.dept_id).map(i => i.item_id).filter(id => KPI.edit[id]);
+  if(!ids.length){ alert('這個部門沒有改過的數字。'); return; }
+  const rows = ids.map(id => { const it = KPI.items.find(x => x.item_id === id), e = KPI.edit[id];
+    const num = v => v === '' || v == null || isNaN(Number(v)) ? null : Number(v);
+    return { item_id:id, year_roc:KPI.yr, month:KPI.mo, a:num(e.a), b:num(e.b),
+             v: it.type === 'cost' ? kpiCalc(it).rate : num(e.v),
+             subs: it.type === 'sub' ? (e.subs || []).map(s => [num(s && s[0]), num(s && s[1])]) : null,
+             extra: it.type === 'cost' ? (e.extra || {}) : null, updated_at: new Date().toISOString() }; });
+  try{
+    const got = await supaFetch('kpi_values?on_conflict=item_id,year_roc,month', { method:'POST',
+      headers:{ Prefer:'resolution=merge-duplicates,return=representation' }, body: JSON.stringify(rows) });
+    (got || []).forEach(r => { const k = KPI.vals.findIndex(x => x.item_id === r.item_id && x.year_roc === r.year_roc && x.month === r.month);
+      if(k >= 0) KPI.vals[k] = r; else KPI.vals.push(r); delete KPI.edit[r.item_id]; });
+    kpiRender();
+  }catch(e){ alert('沒有存進去：' + e.message); }
+}
+async function kpiSaveOpen(){
+  const d = KPI.depts.find(x => x.dept_id === KPI.dept); if(!d) return;
+  const th = Number((document.getElementById('kpi_op_through') || {}).value || 0);
+  const items = kpiDeptItems(d.dept_id);
+  const num = v => v === '' || v == null || isNaN(Number(v)) ? null : Number(v);
+  const rows = items.map(it => { const e = KPI.open[it.item_id], r = kpiRow(it.item_id, 0), x = Object.assign({}, kpiExtra(r));
+    x.through = th; if(it.type === 'cost') x.n = th;
+    return { item_id:it.item_id, year_roc:KPI.yr, month:0, a:num(e ? e.a : r && r.a), b:num(e ? e.b : r && r.b), v:num(e ? e.v : r && r.v),
+             subs: it.type === 'sub' ? (e ? e.subs : kpiSubs(r)) : null, extra:x, updated_at:new Date().toISOString() }; });
+  try{
+    const got = await supaFetch('kpi_values?on_conflict=item_id,year_roc,month', { method:'POST',
+      headers:{ Prefer:'resolution=merge-duplicates,return=representation' }, body: JSON.stringify(rows) });
+    (got || []).forEach(r => { const k = KPI.vals.findIndex(x => x.item_id === r.item_id && x.year_roc === r.year_roc && x.month === r.month);
+      if(k >= 0) KPI.vals[k] = r; else KPI.vals.push(r); });
+    KPI.open = {}; KPI.mode = 'fill'; kpiRender();
+  }catch(e){ alert('沒有存進去：' + e.message); }
+}
+async function kpiSaveItems(){
+  const d = KPI.depts.find(x => x.dept_id === KPI.dept); if(!d) return;
+  try{
+    const dt = document.getElementById('kpi_d_title').value.trim(), ds = document.getElementById('kpi_d_sign').value.trim();
+    if(dt !== (d.title || '') || ds !== (d.sign_label || '')){
+      await supaFetch('kpi_depts?dept_id=eq.' + d.dept_id, { method:'PATCH', body: JSON.stringify({ title: dt, sign_label: ds }) });
+      d.title = dt; d.sign_label = ds;
+    }
+    for(const id of Object.keys(KPI.itemEdit)){
+      const body = KPI.itemEdit[id];
+      if('sort' in body) body.sort = Number(body.sort) || 0;
+      await supaFetch('kpi_items?item_id=eq.' + id, { method:'PATCH', body: JSON.stringify(body) });
+      Object.assign(KPI.items.find(x => String(x.item_id) === String(id)) || {}, body);
+    }
+    KPI.itemEdit = {}; kpiRender(); alert('已儲存。');
+  }catch(e){ alert('沒有存進去：' + e.message); }
+}
+async function kpiAddItem(){
+  const d = KPI.depts.find(x => x.dept_id === KPI.dept); if(!d) return;
+  const name = document.getElementById('kpi_new_item').value.trim();
+  if(!name){ alert('請填項目名稱'); return; }
+  const type = document.getElementById('kpi_new_type').value;
+  const lim = (String(document.getElementById('kpi_new_target').value).match(/\d+(\.\d+)?/) || [])[0];
+  const body = { dept_id:d.dept_id, sort: Math.max(0, ...KPI.items.filter(i => i.dept_id === d.dept_id).map(i => i.sort || 0)) + 1, item:name,
+    target: document.getElementById('kpi_new_target').value.trim() || null, type: type, timing:'每月',
+    la: ['r', 'loss'].indexOf(type) >= 0 ? (type === 'loss' ? '應盤數' : '應執行') : (type === 'od' ? '完成人數' : null),
+    lb: ['r', 'loss'].indexOf(type) >= 0 ? (type === 'loss' ? '遺失數' : '已執行') : (type === 'od' ? '逾期人數' : null),
+    limit_n: ['cnt', 'loss', 'score'].indexOf(type) >= 0 && lim != null ? Number(lim) : null };
+  try{
+    const got = await supaFetch('kpi_items', { method:'POST', headers:{ Prefer:'return=representation' }, body: JSON.stringify(body) });
+    (got || []).forEach(r => KPI.items.push(r)); kpiRender();
+  }catch(e){ alert('新增失敗：' + e.message); }
+}
+{
+  const card = document.getElementById('kpiCard');
+  if(card){
+    const tb = document.querySelector('button[data-tab="forms"]');
+    if(tb) tb.addEventListener('click', () => kpiLoad(false));
+    card.addEventListener('change', e => {
+      const t = e.target;
+      if(t.id === 'kpi_yr' || t.id === 'kpi_mo'){
+        if(Object.keys(KPI.edit).length && !confirm('還有改過沒存的數字，換月份會丟掉。確定要換嗎？')){ kpiRender(); return; }
+        KPI.edit = {};
+        const yChanged = t.id === 'kpi_yr' && Number(t.value) !== KPI.yr;
+        if(t.id === 'kpi_yr') KPI.yr = Number(t.value); else KPI.mo = Number(t.value);
+        if(yChanged){ KPI.loaded = false; kpiLoad(true); } else kpiRender();
+        return;
+      }
+      if(t.id === 'kpi_made'){ kpiRender(); return; }
+      if(t.id === 'kpi_op_through'){ KPI.open.through = Number(t.value); kpiRender(); return; }
+      const ik = t.getAttribute('data-kpi-it');
+      if(ik){ const [id, f] = ik.split('|'); (KPI.itemEdit[id] = KPI.itemEdit[id] || {})[f] = f === 'active' ? t.checked : t.value; }
+    });
+    card.addEventListener('input', e => {
+      const t = e.target, key = t.getAttribute('data-kpi-in'), ok = t.getAttribute('data-kpi-op');
+      if(key){
+        const p = key.split('|'), id = Number(p[0]), it = KPI.items.find(x => x.item_id === id);
+        const ed = KPI.edit[id] = KPI.edit[id] || JSON.parse(JSON.stringify(kpiCur(it)));
+        const v = t.value === '' ? null : Number(t.value);
+        if(p[1] === 'a' || p[1] === 'b' || p[1] === 'v') ed[p[1]] = v;
+        else if(p[1] === 'sa' || p[1] === 'sb'){ ed.subs = ed.subs || []; const k = Number(p[2]); ed.subs[k] = ed.subs[k] || [null, null]; ed.subs[k][p[1] === 'sa' ? 0 : 1] = v; }
+        else if(p[1] === 'x'){ ed.extra = ed.extra || {}; ed.extra[p[2]] = v; }
+        // 只更新績效兩格與左邊狀態，不重畫輸入框（游標才不會跳）
+        const r = kpiCalc(it), tr = t.closest('tr');
+        if(tr && tr.children.length >= 5){ tr.children[3].innerHTML = kpiPillHtml(r.okM, r.mp); tr.children[4].innerHTML = kpiPillHtml(r.okC, r.cp); }
+        const d = KPI.depts.find(x => x.dept_id === KPI.dept), s = kpiDeptState(d), side = card.querySelector('.kpi-dept.on small');
+        if(side){ side.className = s.cls; side.textContent = s.t; }
+        const bd = document.getElementById('kpi_badge'); if(bd) bd.textContent = Object.keys(KPI.edit).length + ' 項還沒存';
+        return;
+      }
+      if(ok){
+        const p = ok.split('|'), id = Number(p[0]), r = kpiRow(id, 0);
+        const ed = KPI.open[id] = KPI.open[id] || { a: r ? r.a : null, b: r ? r.b : null, v: r ? r.v : null, subs: JSON.parse(JSON.stringify(kpiSubs(r))) };
+        const v = t.value === '' ? null : Number(t.value);
+        if(p[1] === 'sub'){ const k = Number(p[2]); ed.subs[k] = ed.subs[k] || [null, null]; ed.subs[k][Number(p[3])] = v; } else ed[p[1]] = v;
+      }
+    });
+    card.addEventListener('click', e => {
+      const t = e.target, dp = t.closest && t.closest('[data-kpi-dept]');
+      if(dp){ KPI.dept = Number(dp.getAttribute('data-kpi-dept')); KPI.open = {}; KPI.itemEdit = {}; kpiRender(); return; }
+      const md = t.getAttribute && t.getAttribute('data-kpi-mode');
+      if(md){ KPI.mode = md; KPI.open = {}; KPI.itemEdit = {}; kpiRender(); return; }
+      if(t.id === 'kpi_save') return kpiSaveDept();
+      if(t.id === 'kpi_save_open') return kpiSaveOpen();
+      if(t.id === 'kpi_save_items') return kpiSaveItems();
+      if(t.id === 'kpi_new_add') return kpiAddItem();
+      if(t.id === 'kpi_sys') return kpiSysFill();
+      if(t.id === 'kpi_print_one') return kpiPrint([KPI.depts.find(x => x.dept_id === KPI.dept)].filter(Boolean));
+      if(t.id === 'kpi_print_all') return kpiPrint(KPI.depts);
+      if(t.id === 'kpi_prev_btn'){
+        const pv = document.getElementById('kpi_preview'), open = pv.style.display === 'none';
+        pv.style.display = open ? '' : 'none'; t.textContent = open ? '收起列印預覽' : '看列印預覽';
+        if(open) pv.innerHTML = kpiSheetHtml(KPI.depts.find(x => x.dept_id === KPI.dept));
+      }
+    });
+  }
 }
 // ===== 合作金庫分行（下拉選單）=====
 // 來源：合作金庫商業銀行官網「國內分行一覽表」115/07/20 版，含 OBU 共 250 家。
