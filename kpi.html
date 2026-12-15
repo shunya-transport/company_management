@@ -54,7 +54,10 @@
   .table-scroll{overflow:auto;border:1px solid rgba(13,27,44,.08);border-radius:12px;background:#fff;}
   .empty{color:var(--text-3);text-align:center;padding:24px 0;}
   input,select,textarea{font:inherit;font-size:13px;padding:6px 9px;border:1px solid var(--border-strong);border-radius:8px;background:#fff;color:var(--text);}
-  .tabs{display:flex;gap:8px;margin-bottom:14px;}
+  input:disabled,select:disabled{background:#f3efe9;color:var(--text-3);}
+  .tabs{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;}
+  .sign-bar{border:1px solid var(--border);background:#fbf8f3;border-radius:10px;padding:8px 12px;margin:0 0 8px;font-size:13px;}
+  .sign-bar.warn{background:var(--amber-bg);border-color:#f0d9a8;} .sign-bar.ok{background:var(--green-bg);border-color:#cfe5cb;} .sign-bar.bad{background:var(--red-bg);border-color:#f2c9c4;}
   #mrPrintRoot{display:none;}
   @media print{
     html.mr-printing body{background:#fff!important;padding:0!important;}
@@ -132,9 +135,9 @@
 <div class="wrap">
   <header class="banner no-print">
     <h1>KPI 月報</h1>
-    <p>過程監督、量測與分析評估管理表（DGTT-P005-R03-01）・管理方案執行進度管制表</p>
+    <p>過程監督、量測與分析評估管理表（DGTT-P005-R03-01）・管理方案執行進度管制表・線上簽核</p>
   </header>
-  <div class="tabs no-print"><button class="btn" data-page="kpi">KPI 月報</button><button class="btn ghost" data-page="mp">管理方案執行進度</button></div>
+  <div class="tabs no-print"><button class="btn" data-page="kpi">KPI 月報</button><button class="btn ghost" data-page="mp">管理方案執行進度</button><button class="btn ghost" data-page="sign">簽核設定</button></div>
     <div class="card no-print" id="kpiCard">
       <h2>KPI 月報（過程監督、量測與分析評估管理表）<span class="count-badge" id="kpi_badge"></span></h2>
       <div class="muted" style="margin-bottom:10px;">選年度、月份，左邊選部門，只填本月的數字；累計、績效%、達不達標自動算。填完按「儲存這個部門」，全部填好按「列印全部部門」，A4 橫式一個部門一頁（DGTT-P005-R03-01）。</div>
@@ -143,6 +146,7 @@
         <label class="muted" style="display:inline-flex;align-items:center;gap:6px;">月份<select id="kpi_mo"></select></label>
         <label class="muted" style="display:inline-flex;align-items:center;gap:6px;">制訂日期<input type="date" id="kpi_made" style="max-width:160px;"></label>
         <span style="flex:1"></span>
+        <button class="btn ghost" id="kpi_submit_all">全部部門送出簽核</button>
         <button class="btn ghost" id="kpi_print_one">列印這個部門</button>
         <button class="btn" id="kpi_print_all">列印全部部門</button>
       </div>
@@ -167,6 +171,7 @@
         <label class="muted" style="display:inline-flex;align-items:center;gap:6px;">年度<select id="mp_yr"></select></label>
         <label class="muted" style="display:inline-flex;align-items:center;gap:6px;">月份<select id="mp_mo"></select></label>
         <span style="flex:1"></span>
+        <button class="btn ghost" id="mp_submit_all">全部方案送出簽核</button>
         <button class="btn ghost" id="mp_print_one">列印這個方案</button>
         <button class="btn" id="mp_print_all">列印全部方案</button>
       </div>
@@ -178,6 +183,12 @@
         <button class="btn ghost" id="mp_prev_btn">看列印預覽</button>
         <div id="mp_preview" style="display:none;overflow:auto;margin-top:10px;"></div>
       </div>
+    </div>
+
+    <div class="card no-print" id="signCard" style="display:none;">
+      <h2>簽核設定</h2>
+      <div class="muted" style="margin-bottom:10px;">設定每一關由誰簽；簽核人用請假系統的員編帳號，在手機請假網頁的「待簽 KPI」核准或退回。全部核准後，印出來的表單會自動帶簽核人名字（或簽名圖）和日期。</div>
+      <div id="sign_set_body"><div class="muted">載入中…</div></div>
     </div>
 
 </div>
@@ -295,6 +306,61 @@ async function sgetAll(path){
 
 const STATE = { workHourMonthly: [], employees: [] };
 const SLIP_LOGO = 'data:image/png;base64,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';
+// 送簽時跟表單一起存進資料庫，主管在請假網頁看到的就是這張表
+const SHEET_CSS = `  /* ===== KPI 月報（SQL_297）===== */
+  .kpi-layout{ display:grid; grid-template-columns:200px minmax(0,1fr); gap:12px; align-items:start; }
+  @media (max-width: 900px){ .kpi-layout{ grid-template-columns:minmax(0,1fr); } }
+  .kpi-side{ border:1px solid var(--line,#e5ddd0); border-radius:12px; padding:6px; }
+  .kpi-dept{ display:flex; justify-content:space-between; align-items:center; gap:6px; padding:8px 9px; border-radius:9px; cursor:pointer; font-size:13.5px; }
+  .kpi-dept:hover{ background:#FBF7F1; }
+  .kpi-dept.on{ background:var(--navy-900,#1F2A37); color:#fff; }
+  .kpi-dept small{ font-size:10.5px; border-radius:99px; padding:1px 7px; background:#E8F5E9; color:#2E7D32; white-space:nowrap; }
+  .kpi-dept small.bad{ background:#FDECEA; color:#C0392B; }
+  .kpi-dept small.todo{ background:#FFF4E5; color:#B26A00; }
+  table.kpi-inp{ width:100%; border-collapse:collapse; }
+  table.kpi-inp th, table.kpi-inp td{ border-bottom:1px solid var(--line,#e5ddd0); padding:7px 6px; text-align:left; vertical-align:top; }
+  table.kpi-inp th{ font-size:12px; color:var(--text-3,#6B7280); }
+  table.kpi-inp input[type=number]{ width:86px; }
+  .kpi-fld{ display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; }
+  .kpi-fld label{ display:inline-flex; align-items:center; gap:4px; font-size:12.5px; color:var(--text-3,#6B7280); font-weight:400; }
+  .kpi-prior{ font-size:11.5px; color:var(--text-3,#6B7280); margin-top:4px; }
+  .kpi-pill{ display:inline-block; font-size:11.5px; border-radius:99px; padding:2px 8px; white-space:nowrap; background:#F1EDE6; color:#6B7280; }
+  .kpi-pill.ok{ background:#E8F5E9; color:#2E7D32; } .kpi-pill.ng{ background:#FDECEA; color:#C0392B; }
+  .kpi-pill.sys{ background:#E8F0FB; color:#1F5FA8; }
+  /* 列印表單：A4 橫式 */
+  .kpi-sheet{ background:#fff; width:277mm; color:#000; font-family:'標楷體','DFKai-SB','BiauKai',serif; box-sizing:border-box; }
+  .kpi-sheet .h1{ text-align:center; font-size:17px; font-weight:700; }
+  .kpi-sheet .h2{ text-align:center; font-size:20px; font-weight:700; margin:2px 0 6px; }
+  .kpi-sheet .meta{ display:flex; justify-content:space-between; font-size:13px; margin-bottom:3px; }
+  .kpi-sheet table{ width:100%!important; border-collapse:collapse!important; table-layout:fixed!important; font-size:12px!important; }
+  .kpi-sheet th, .kpi-sheet td{ border:1px solid #000!important; padding:3px 4px!important; text-align:center!important; vertical-align:middle!important;
+    white-space:pre-line!important; word-break:break-all; background:#fff!important; color:#000!important; font-family:inherit!important; }
+  .kpi-sheet td.l{ text-align:left!important; }
+  .kpi-sheet tr.sig td{ height:22mm; }
+  .kpi-sheet td.ng{ font-weight:700!important; text-decoration:underline; }
+  .kpi-sheet .foot{ text-align:right; font-size:11px; margin-top:3px; }
+  @media print{ .kpi-sheet{ page-break-after:always; width:auto; } .kpi-sheet:last-child{ page-break-after:auto; } }
+  /* ===== 管理方案執行進度管制表（SQL_298）===== */
+  .mp-sheet{ background:#fff; width:277mm; color:#000; font-family:'標楷體','DFKai-SB','BiauKai',serif; box-sizing:border-box; }
+  .mp-sheet .mp-head{ position:relative; height:40px; }
+  .mp-sheet .mp-head img{ position:absolute; right:0; top:0; height:34px; }
+  .mp-sheet .mp-head .ttl{ text-align:center; font-size:21px; font-weight:700; line-height:40px; }
+  .mp-sheet table{ width:100%!important; border-collapse:collapse!important; table-layout:fixed!important; font-size:12px!important; }
+  .mp-sheet th, .mp-sheet td{ border:1px solid #000!important; padding:2px 4px!important; text-align:center!important; vertical-align:middle!important;
+    white-space:pre-line!important; word-break:break-all; background:#fff!important; color:#000!important; font-family:inherit!important; font-weight:400; }
+  .mp-sheet th{ font-weight:700!important; }
+  .mp-sheet td.l{ text-align:left!important; }
+  .mp-sheet tr.mp-r td{ height:6.6mm; }
+  .mp-sheet.tight tr.mp-r td{ height:4.8mm; font-size:10.5px!important; }
+  .mp-sheet td.mpm{ padding:0!important; position:relative; }
+  .mp-sheet .mp-plan{ position:absolute; left:0; right:0; bottom:2px; border-bottom:2px dashed #000; }
+  .mp-sheet .mp-do{ position:absolute; left:0; right:0; bottom:2px; border-bottom:4px solid #000; }
+  .mp-sheet .mp-note{ font-size:11.5px; margin-top:2px; }
+  .mp-sheet .mp-lg-plan{ display:inline-block; width:60px; border-bottom:2px dashed #000; vertical-align:middle; }
+  .mp-sheet .mp-lg-do{ display:inline-block; width:60px; border-bottom:4px solid #000; vertical-align:middle; }
+  .mp-sheet tr.mp-sig td{ height:18mm; }
+  @media print{ .mp-sheet{ page-break-after:always; width:auto; } .mp-sheet:last-child{ page-break-after:auto; } }
+`;
 async function supaFetch(path, options={}){
   const res = await authFetch(`${SUPABASE_URL}/rest/v1/${path}`, options);
   if(!res.ok){ const t = await res.text().catch(() => ''); throw new Error(`Supabase ${res.status}: ${t}`); }
@@ -403,6 +469,10 @@ function kpiDeptState(d){
   const need = items.filter(it => kpiActive(it) && it.type !== 'score');
   const filled = need.filter(it => KPI.edit[it.item_id] || kpiRow(it.item_id, KPI.mo)).length;
   const bad = items.filter(it => kpiCalc(it).okM === false).length;
+  const doc = typeof signDoc === 'function' ? signDoc('kpi', d.dept_id, KPI.yr, KPI.mo) : null;
+  if(doc && doc.status === '已核准') return { cls:'', t:'已核准' };
+  if(doc && doc.status === '簽核中') return { cls:'todo', t:'簽核中' };
+  if(doc && doc.status === '已退回') return { cls:'bad', t:'已退回' };
   if(filled < need.length) return { cls:'todo', t: `未填 ${need.length - filled}` };
   return bad ? { cls:'bad', t: bad + ' 項未達標' } : { cls:'', t:'已填' };
 }
@@ -480,9 +550,13 @@ function kpiRenderMain(){
       <td>${f}</td><td>${kpiPillHtml(r.okM, r.mp)}</td><td>${kpiPillHtml(r.okC, r.cp)}</td></tr>`;
   }).join('');
   const st = kpiDeptState(d);
-  box.innerHTML = tabs + `<div class="muted" style="margin-bottom:4px;">${esc(d.name)}　${KPI.yr} 年 ${KPI.mo} 月　${st.cls === 'todo' ? '・' + esc(st.t) + ' 項' : ''}</div>
+  const locked = typeof signLocked === 'function' && signLocked(signDoc('kpi', d.dept_id, KPI.yr, KPI.mo));
+  box.innerHTML = (locked ? tabs.replace(/<button class="btn ghost" id="kpi_sys">[^<]*<\/button><button class="btn" id="kpi_save">[^<]*<\/button>/, '') : tabs)
+    + (typeof signStatusHtml === 'function' ? signStatusHtml('kpi', d.dept_id, KPI.yr, KPI.mo) : '')
+    + `<div class="muted" style="margin-bottom:4px;">${esc(d.name)}　${KPI.yr} 年 ${KPI.mo} 月　${st.cls === 'todo' ? '・' + esc(st.t) + ' 項' : ''}</div>
     <div class="table-scroll"><table class="kpi-inp"><thead><tr><th style="width:30px;">NO</th><th style="width:30%;">項目</th><th>本月要填的</th><th style="width:86px;">本月績效</th><th style="width:86px;">累計績效</th></tr></thead>
     <tbody>${rows || '<tr><td colspan="5" class="empty">這個部門沒有項目，到「編輯項目」新增</td></tr>'}</tbody></table></div>`;
+  if(locked) box.querySelectorAll('[data-kpi-in]').forEach(el => { el.disabled = true; });
 }
 function kpiOpenHtml(d, items){
   const th = Math.max(0, ...items.map(it => kpiNum(kpiExtra(kpiRow(it.item_id, 0)).through)));
@@ -521,9 +595,13 @@ function kpiItemsHtml(d, items){
       <label>項目名稱<input id="kpi_new_item" style="width:200px;"></label><label>指標<input id="kpi_new_target" placeholder="例：100%、≦2件" style="width:100px;"></label>
       <button class="btn ghost" id="kpi_new_add">新增</button></div>`;
 }
-function kpiSheetHtml(d){
+function kpiSheetHtml(d, opts){
   if(!d) return '';
-  const made = (document.getElementById('kpi_made') || {}).value || todayISO();
+  opts = opts || {};
+  const doc = typeof signDoc === 'function' ? signDoc('kpi', d.dept_id, KPI.yr, KPI.mo) : null;
+  // 制訂日期：送出簽核後固定用送出那天；還沒送就用畫面上填的（預設今天）
+  const made = opts.made || (doc && signLocked(doc) && doc.made_date ? String(doc.made_date).slice(0, 10) : '') || (document.getElementById('kpi_made') || {}).value || todayISO();
+  const sg = n => opts.nosig || typeof signCellHtml !== 'function' ? '' : signCellHtml(doc, n);
   const madeRoc = (Number(made.slice(0, 4)) - 1911) + '/' + made.slice(5, 7) + '/' + made.slice(8, 10);
   const W = [4.5, 14, 17, 7, 19, 9, 6, 15, 8, 15, 8, 9];
   const rows = kpiDeptItems(d.dept_id).map(it => { const r = kpiCalc(it); const ng = v => v === false ? ' class="ng"' : '';
@@ -538,7 +616,7 @@ function kpiSheetHtml(d){
       <tr><th>應監督、量測項目</th><th>指標</th><th>計算方法</th><th>監測人員</th><th>時機</th><th>本月實績</th><th>績效%<br>(指標達成率)</th><th>累計實績</th><th>績效%<br>(指標達成率)</th></tr>
       ${rows}
       <tr><th colspan="4">總經理</th><th colspan="4">${esc(d.sign_label || '')}</th><th colspan="4">部門主管</th></tr>
-      <tr class="sig"><td colspan="4"></td><td colspan="4"></td><td colspan="4"></td></tr>
+      <tr class="sig"><td colspan="4">${sg(3)}</td><td colspan="4">${sg(2)}</td><td colspan="4">${sg(1)}</td></tr>
     </table>
     <div class="foot">表單編號：DGTT-P005-R03-01</div></div>`;
 }
@@ -550,7 +628,8 @@ function kpiRenderNg(){
   box.innerHTML = list.length ? `<div class="table-scroll"><table class="kpi-inp"><thead><tr><th>部門</th><th>項目</th><th>指標</th><th>本月實績</th><th>績效</th></tr></thead><tbody>${list.join('')}</tbody></table></div>`
     : '<div class="muted">這個月沒有未達標的項目。</div>';
 }
-function kpiPrint(depts){
+async function kpiPrint(depts){
+  if(typeof signPrepareSigs === 'function') await signPrepareSigs(depts.map(d => signDoc('kpi', d.dept_id, KPI.yr, KPI.mo)));
   if(Object.keys(KPI.edit).length && !confirm('還有 ' + Object.keys(KPI.edit).length + ' 項改過還沒存。\n印出來會用畫面上的數字，但沒存的下次打開就不見了。\n\n仍要列印嗎？')) return;
   let area = document.getElementById('mrPrintRoot');
   if(!area){ area = document.createElement('div'); area.id = 'mrPrintRoot'; document.body.appendChild(area); }
@@ -710,13 +789,38 @@ async function kpiAddItem(){
       if(t.id === 'kpi_sys') return kpiSysFill();
       if(t.id === 'kpi_print_one') return kpiPrint([KPI.depts.find(x => x.dept_id === KPI.dept)].filter(Boolean));
       if(t.id === 'kpi_print_all') return kpiPrint(KPI.depts);
+      if(t.id === 'kpi_submit_all') return kpiSubmitAll();
       if(t.id === 'kpi_prev_btn'){
         const pv = document.getElementById('kpi_preview'), open = pv.style.display === 'none';
         pv.style.display = open ? '' : 'none'; t.textContent = open ? '收起列印預覽' : '看列印預覽';
-        if(open) pv.innerHTML = kpiSheetHtml(KPI.depts.find(x => x.dept_id === KPI.dept));
+        if(open){ const d = KPI.depts.find(x => x.dept_id === KPI.dept); pv.innerHTML = kpiSheetHtml(d);
+          if(typeof signPrepareSigs === 'function') signPrepareSigs([signDoc('kpi', KPI.dept, KPI.yr, KPI.mo)]).then(() => { pv.innerHTML = kpiSheetHtml(d); }); }
       }
     });
   }
+}
+
+// ===== 送出簽核（SQL_300）=====
+async function kpiSubmitDept(deptId, ask){
+  const d = KPI.depts.find(x => x.dept_id === deptId); if(!d) return;
+  if(kpiDeptItems(deptId).some(it => KPI.edit[it.item_id])){ alert(d.name + ' 還有改過沒存的數字，請先按「儲存這個部門」。'); return false; }
+  const st = kpiDeptState(d);
+  if(ask && !confirm(`把 ${KPI.yr} 年 ${KPI.mo} 月「${d.name}」送出簽核？${st.cls === 'todo' ? '\n\n⚠ 還有沒填的項目。' : ''}\n\n送出後數字鎖住，要改得等主管退回或行政撤回。`)) return false;
+  const html = '<style>' + SHEET_CSS + '</style>' + kpiSheetHtml(d, { made: todayISO(), nosig: true });
+  const r = await signSubmit('kpi', deptId, KPI.yr, KPI.mo, `${KPI.yr}年${KPI.mo}月 KPI 月報－${d.name}`, html);
+  if(ask) alert('已送出，等「' + (r.first || '') + '」' + ((r.first_names && r.first_names.length) ? '（' + r.first_names.join('、') + '）' : '（沒設人，行政可代簽）') + '簽。');
+  return true;
+}
+async function kpiSubmitAll(){
+  const list = KPI.depts.filter(d => !signLocked(signDoc('kpi', d.dept_id, KPI.yr, KPI.mo)));
+  if(!list.length){ alert('這個月每個部門都已經送出或核准了。'); return; }
+  const todo = list.filter(d => kpiDeptState(d).cls === 'todo').map(d => d.name);
+  if(!confirm(`把 ${KPI.yr} 年 ${KPI.mo} 月這 ${list.length} 個部門一起送出簽核？\n${list.map(d => '　' + d.name).join('\n')}`
+      + (todo.length ? '\n\n⚠ 這幾個還有沒填的項目：' + todo.join('、') : '') + '\n\n送出後數字鎖住。')) return;
+  const bad = [];
+  for(const d of list){ try{ const ok = await kpiSubmitDept(d.dept_id, false); if(ok === false) bad.push(d.name + '：有沒存的數字'); }catch(e){ bad.push(d.name + '：' + e.message); } }
+  await signLoad(); kpiRender();
+  alert(bad.length ? '送出完成，但這幾個沒送成功：\n' + bad.join('\n') : '全部送出了。');
 }
 // ===== 管理方案執行進度管制表（SQL_298）=====
 // mp_plans 方案／mp_actions 行動內容（plan_months 計畫月份）／mp_months 每月結果（status ○X、value 本月數值、checker、done＝已實施的 action_id）
@@ -780,7 +884,8 @@ function mpRender(){
   mo.innerHTML = Array.from({length:12}, (_, k) => `<option value="${k + 1}"${k + 1 === MP.mo ? ' selected' : ''}>${k + 1} 月</option>`).join('');
   document.getElementById('mp_side').innerHTML = MP.plans.map(p => {
     const r = mpRow(p.plan_id, MP.mo), planned = mpPlanned(p.plan_id, MP.mo);
-    const st = r ? (r.status === 'X' ? { c:'bad', t:'X 不符合' } : { c:'', t:'已填' }) : (planned ? { c:'todo', t:'未填' } : { c:'', t:'本月無計畫' });
+    const dc = typeof signDoc === 'function' ? signDoc('mp', p.plan_id, MP.yr, MP.mo) : null;
+    const st = dc && dc.status === '已核准' ? { c:'', t:'已核准' } : dc && dc.status === '簽核中' ? { c:'todo', t:'簽核中' } : dc && dc.status === '已退回' ? { c:'bad', t:'已退回' } : r ? (r.status === 'X' ? { c:'bad', t:'X 不符合' } : { c:'', t:'已填' }) : (planned ? { c:'todo', t:'未填' } : { c:'', t:'本月無計畫' });
     return `<div class="kpi-dept${p.plan_id === MP.plan ? ' on' : ''}" data-mp-plan="${p.plan_id}" style="align-items:flex-start;"><span><b>${esc(p.code)}</b> ${esc(p.dept || '')}<br><span style="font-size:11.5px;opacity:.8;">${esc(p.program || '')}</span></span><small class="${st.c}">${esc(st.t)}</small></div>`;
   }).join('') + `<div style="padding:6px;"><button class="btn ghost" id="mp_add_plan" style="width:100%;padding:6px;">＋ 新增方案</button></div>`;
   const bd = document.getElementById('mp_badge'); if(bd) bd.textContent = MP.edit ? '有改過還沒存' : '';
@@ -798,7 +903,9 @@ function mpRenderMain(){
       ${MP.mode === 'fill' ? '<button class="btn" id="mp_save">儲存本月</button>' : '<button class="btn" id="mp_save_plan">儲存方案</button>'}</div>`;
   if(MP.mode === 'edit'){ box.innerHTML = tabs + mpEditHtml(p); return; }
   const c = mpCur(p), acts = mpActs(p.plan_id), cum = mpCum(p, MP.mo);
-  box.innerHTML = tabs + `
+  const locked = typeof signLocked === 'function' && signLocked(signDoc('mp', p.plan_id, MP.yr, MP.mo));
+  box.innerHTML = (locked ? tabs.replace('<button class="btn" id="mp_save">儲存本月</button>', '') : tabs)
+    + (typeof signStatusHtml === 'function' ? signStatusHtml('mp', p.plan_id, MP.yr, MP.mo) : '') + `
     <div class="muted" style="margin-bottom:8px;line-height:1.7;"><b style="color:var(--text-1,#1F2A37);">${esc(p.code)}　${esc(p.dept || '')}　${esc(p.program || '')}</b><br>政策：${esc(p.policy || '')}<br>目標：${esc(String(p.goal || '').replace(/\n/g, '　'))}</div>
     <div class="table-scroll"><table class="kpi-inp"><thead><tr><th>方案行動內容</th><th style="width:110px;">執行負責人</th><th style="width:110px;">計畫月份</th><th style="width:120px;">${MP.mo} 月已實施</th></tr></thead><tbody>
     ${acts.map(a => { const pl = mpArr(a.plan_months).indexOf(MP.mo) >= 0;
@@ -815,6 +922,7 @@ function mpRenderMain(){
     </div>
     <div class="kpi-fld" style="margin-top:8px;"><label>年度達成結果<select id="mp_year_result"><option value="">（年底再填）</option>${['達標', '未達標'].map(x => `<option${p.year_result === x ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
       ${c.fresh ? '<span class="muted" style="font-size:12px;">這個月還沒存過：已實施先照計畫月份勾好、查核人帶預設，確認後按「儲存本月」。</span>' : ''}</div>`;
+  if(locked) box.querySelectorAll('[data-mp-f],[data-mp-done],#mp_year_result').forEach(el => { el.disabled = true; });
 }
 function mpEditHtml(p){
   const pe = MP.pe || (MP.pe = { plan: Object.assign({}, p), acts: mpActs(p.plan_id).map(a => Object.assign({}, a, { plan_months: mpArr(a.plan_months) })), del: [] });
@@ -834,8 +942,11 @@ function mpEditHtml(p){
     <button class="btn ghost" id="mp_add_act" style="margin-top:8px;">＋ 新增行動內容</button>
     <span class="muted" style="font-size:12px;margin-left:8px;">一張表印得下 6 項行動，超過會自動縮小。</span>`;
 }
-function mpSheetHtml(p){
+function mpSheetHtml(p, opts){
   if(!p) return '';
+  opts = opts || {};
+  const doc = typeof signDoc === 'function' ? signDoc('mp', p.plan_id, MP.yr, MP.mo) : null;
+  const sg = n => opts.nosig || typeof signCellHtml !== 'function' ? '' : signCellHtml(doc, n);
   const acts = mpActs(p.plan_id), slots = Math.max(6, acts.length);
   const W = [16, 10, 6].concat(Array(12).fill(4.9)).concat([9.2]);
   const mcell = (a, m, kind) => {
@@ -864,10 +975,11 @@ function mpSheetHtml(p){
     </table>
     <div class="mp-note">註一:圖例說明【計畫線 <span class="mp-lg-plan"></span>】【實施線 <span class="mp-lg-do"></span>】</div>
     <div class="mp-note">註二:達成狀態欄符號○代表符合進度　X代表不符合進度</div>
-    <table style="margin-top:4px;"><tr><th style="width:33%">總經理</th><th style="width:34%">提案部門主管</th><th style="width:33%">提案人</th></tr><tr class="mp-sig"><td></td><td></td><td></td></tr></table>
+    <table style="margin-top:4px;"><tr><th style="width:33%">總經理</th><th style="width:34%">提案部門主管</th><th style="width:33%">提案人</th></tr><tr class="mp-sig"><td>${sg(3)}</td><td>${sg(2)}</td><td>${sg(1)}</td></tr></table>
   </div>`;
 }
-function mpPrint(plans){
+async function mpPrint(plans){
+  if(typeof signPrepareSigs === 'function') await signPrepareSigs(plans.map(p => signDoc('mp', p.plan_id, MP.yr, MP.mo)));
   if(MP.edit && !confirm('這個方案本月改過還沒存，印出來會用畫面上的內容。仍要列印嗎？')) return;
   let area = document.getElementById('mrPrintRoot');
   if(!area){ area = document.createElement('div'); area.id = 'mrPrintRoot'; document.body.appendChild(area); }
@@ -964,25 +1076,268 @@ async function mpAddPlan(){
       if(al != null && MP.pe){ MP.pe.acts[Number(al)].plan_months = Array.from({length:12}, (_, k) => k + 1); mpRenderMain(); return; }
       if(t.id === 'mp_print_one') return mpPrint([MP.plans.find(p => p.plan_id === MP.plan)].filter(Boolean));
       if(t.id === 'mp_print_all') return mpPrint(MP.plans);
+      if(t.id === 'mp_submit_all') return mpSubmitAll();
       if(t.id === 'mp_prev_btn'){
         const pv = document.getElementById('mp_preview'), open = pv.style.display === 'none';
         pv.style.display = open ? '' : 'none'; t.textContent = open ? '收起列印預覽' : '看列印預覽';
-        if(open) pv.innerHTML = mpSheetHtml(MP.plans.find(p => p.plan_id === MP.plan));
+        if(open){ const p = MP.plans.find(x => x.plan_id === MP.plan); pv.innerHTML = mpSheetHtml(p);
+          if(typeof signPrepareSigs === 'function') signPrepareSigs([signDoc('mp', MP.plan, MP.yr, MP.mo)]).then(() => { pv.innerHTML = mpSheetHtml(p); }); }
       }
     });
   }
 }
 
+// ===== 送出簽核（SQL_300）=====
+async function mpSubmitPlan(planId, ask){
+  const p = MP.plans.find(x => x.plan_id === planId); if(!p) return;
+  if(MP.edit && MP.edit.plan_id === planId){ alert(p.code + ' 本月改過還沒存，請先按「儲存本月」。'); return false; }
+  if(ask && !confirm(`把 ${MP.yr} 年 ${MP.mo} 月「${p.code} ${p.program || ''}」送出簽核？\n\n送出後這個月鎖住，要改得等退回或撤回。`)) return false;
+  const html = '<style>' + SHEET_CSS + '</style>' + mpSheetHtml(p, { nosig: true });
+  const r = await signSubmit('mp', planId, MP.yr, MP.mo, `${MP.yr}年${MP.mo}月 管理方案 ${p.code}－${p.dept || ''} ${p.program || ''}`, html);
+  if(ask) alert('已送出，等「' + (r.first || '') + '」' + ((r.first_names && r.first_names.length) ? '（' + r.first_names.join('、') + '）' : '（沒設人，行政可代簽）') + '簽。');
+  return true;
+}
+async function mpSubmitAll(){
+  const list = MP.plans.filter(p => !signLocked(signDoc('mp', p.plan_id, MP.yr, MP.mo)));
+  if(!list.length){ alert('這個月每個方案都已經送出或核准了。'); return; }
+  if(!confirm(`把 ${MP.yr} 年 ${MP.mo} 月這 ${list.length} 個方案一起送出簽核？\n${list.map(p => '　' + p.code + ' ' + (p.dept || '')).join('\n')}\n\n送出後鎖住。`)) return;
+  const bad = [];
+  for(const p of list){ try{ const ok = await mpSubmitPlan(p.plan_id, false); if(ok === false) bad.push(p.code + '：有沒存的內容'); }catch(e){ bad.push(p.code + '：' + e.message); } }
+  await signLoad(); mpRender();
+  alert(bad.length ? '送出完成，但這幾個沒送成功：\n' + bad.join('\n') : '全部送出了。');
+}
+// ===== 線上簽核（SQL_300）=====
+// KPI 月報：部門主管 → 品質管理部 → 總經理；管理方案：提案人 → 提案部門主管 → 總經理
+// 送出後數字鎖住（資料庫觸發器也會擋）；退回或撤回才解鎖，重送從第一關重新簽。
+// 簽名圖檔在 Storage 私人 bucket「signatures」，檔名＝員工編號.png；印表時用暫時網址帶出來。
+const SIGN = { docs:[], acts:[], stages:[], emps:[], sigs:{}, sigFiles:null, edit:{} };
+function signEmpName(id){ const e = SIGN.emps.find(x => String(x.employee_id) === String(id)); return e ? e.name : '#' + id; }
+function signRoc(d){ const m = String(d || '').slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? (Number(m[1]) - 1911) + '/' + m[2] + '/' + m[3] : ''; }
+function signRocTs(ts){ if(!ts) return ''; const d = new Date(ts); if(isNaN(d)) return ''; const p = n => String(n).padStart(2, '0');
+  return signRoc(d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())); }
+async function signLoad(){
+  try{
+    const [docs, stages, emps] = await Promise.all([
+      supaFetch('kpi_sign_docs?select=doc_id,doc_type,scope_id,year_roc,month,title,status,current_stage,round,stages,made_date,submitted_at,submitted_by,decided_at&order=doc_id.asc'),
+      supaFetch('kpi_sign_stages?select=*&order=doc_type.asc,stage_no.asc'),
+      sgetAll('employees?select=employee_id,name,employee_no,status&order=name.asc')]);
+    SIGN.docs = docs || []; SIGN.stages = stages || []; SIGN.emps = emps || [];
+    const ids = SIGN.docs.map(d => d.doc_id);
+    SIGN.acts = ids.length ? (await supaFetch('kpi_sign_actions?select=*&doc_id=in.(' + ids.join(',') + ')&order=acted_at.asc')) || [] : [];
+    SIGN.ok = true;
+  }catch(e){ SIGN.ok = false; SIGN.err = e.message; console.warn('簽核資料讀不到（還沒跑 SQL_300？）', e); }
+}
+function signDoc(type, scope, yr, mo){ return SIGN.docs.find(d => d.doc_type === type && d.scope_id === scope && d.year_roc === yr && d.month === mo) || null; }
+function signLocked(doc){ return !!(doc && (doc.status === '簽核中' || doc.status === '已核准')); }
+function signActs(doc, all){ return doc ? SIGN.acts.filter(a => a.doc_id === doc.doc_id && (all || a.round === doc.round)) : []; }
+function signApproval(doc, stageNo){
+  if(!doc || doc.status === '已撤回') return null;
+  return signActs(doc).filter(a => a.stage_no === stageNo && a.action === '核准').pop() || null;
+}
+// 列印表單的簽名格：已核准就印簽名圖（有上傳的話）或名字，加日期
+function signCellHtml(doc, stageNo){
+  const a = signApproval(doc, stageNo);
+  if(!a) return '';
+  const url = a.actor_employee_id ? SIGN.sigs[a.actor_employee_id] : null;
+  // 行政代簽：印這一關設定的簽核人名字＋（行政代簽），沒設人才印代簽的行政
+  const st = (doc.stages || [])[stageNo - 1] || {};
+  const nm = (st.approver_names || []).join('、');
+  const name = a.by_staff && nm ? nm + '（行政代簽）' : String(a.actor_name || '');
+  const date = signRocTs(a.acted_at);
+  return url ? `<div style="text-align:center;"><img src="${esc(url)}" alt="${esc(name)}" style="max-height:15mm;max-width:90%;"><div style="font-size:10.5px;">${esc(date)}</div></div>`
+             : `<div style="text-align:center;font-size:14px;">${esc(name)}<div style="font-size:10.5px;">${esc(date)}</div></div>`;
+}
+// 印表前把會用到的簽名圖換成暫時網址（10 分鐘有效）
+async function signPrepareSigs(docs){
+  const ids = [...new Set(docs.filter(Boolean).flatMap(d => signActs(d).filter(a => a.action === '核准' && a.actor_employee_id).map(a => a.actor_employee_id)))];
+  await signListFiles();
+  await Promise.all(ids.filter(id => !(id in SIGN.sigs)).map(async id => { SIGN.sigs[id] = await signUrl(id); }));
+}
+async function signListFiles(force){
+  if(SIGN.sigFiles && !force) return SIGN.sigFiles;
+  try{
+    const r = await authFetch(`${SUPABASE_URL}/storage/v1/object/list/signatures`, { method:'POST', body: JSON.stringify({ prefix:'', limit:1000, offset:0 }) });
+    const d = r.ok ? await r.json() : [];
+    SIGN.sigFiles = new Set((d || []).map(x => x.name));
+  }catch(e){ SIGN.sigFiles = new Set(); }
+  return SIGN.sigFiles;
+}
+async function signUrl(empId){
+  if(!SIGN.sigFiles || !SIGN.sigFiles.has(empId + '.png')) return null;
+  try{
+    const r = await authFetch(`${SUPABASE_URL}/storage/v1/object/sign/signatures/${empId}.png`, { method:'POST', body: JSON.stringify({ expiresIn: 600 }) });
+    if(!r.ok) return null;
+    const d = await r.json(); const u = d.signedURL || d.signedUrl;
+    return u ? (u.startsWith('http') ? u : SUPABASE_URL + '/storage/v1' + u) : null;
+  }catch(e){ return null; }
+}
+// 填寫畫面上方的簽核狀態列
+function signStatusHtml(type, scope, yr, mo){
+  if(!SIGN.ok) return `<div class="sign-bar muted">${SIGN.err ? '線上簽核還沒開（請先在 Supabase 執行 SQL_300）' : ''}</div>`;
+  const doc = signDoc(type, scope, yr, mo);
+  const acts = signActs(doc);
+  const trail = acts.map(a => `${a.action === '送出' ? '' : esc(a.stage_name || '')}${esc(a.action)}（${esc(a.actor_name || '')} ${esc(signRocTs(a.acted_at))}）${a.comment ? '：' + esc(a.comment) : ''}`).join('　→　');
+  if(!doc || doc.status === '已撤回' || doc.status === '已退回'){
+    const back = doc && doc.status === '已退回' ? acts.filter(a => a.action === '退回').pop() : null;
+    return `<div class="sign-bar${back ? ' bad' : ''}">${back ? `<b>已退回</b>：${esc(back.actor_name || '')}「${esc(back.comment || '')}」　改好後再送一次，會從第一關重新簽。`
+             : (doc ? '<b>已撤回</b>，可以修改後再送。' : '還沒送簽核。')}
+      <button class="btn" data-sign-submit="${type}|${scope}" style="margin-left:8px;padding:5px 12px;">送出簽核</button></div>`;
+  }
+  if(doc.status === '簽核中'){
+    const st = (doc.stages || [])[doc.current_stage - 1] || {};
+    const canProxy = !!st.proxy || !(st.approvers || []).length;
+    return `<div class="sign-bar warn"><b>簽核中</b>：等第 ${doc.current_stage} 關「${esc(st.name || '')}」${(st.approver_names || []).length ? '（' + esc(st.approver_names.join('、')) + '）' : '（沒設人，行政可代簽）'}簽。數字已鎖住。
+      <button class="btn ghost" data-sign-withdraw="${doc.doc_id}" style="margin-left:8px;padding:5px 12px;">撤回</button>
+      ${canProxy ? `<button class="btn" data-sign-proxy="${doc.doc_id}" style="margin-left:6px;padding:5px 12px;">行政代簽核准</button>` : ''}
+      <div class="muted" style="font-size:12px;margin-top:4px;">${trail}</div></div>`;
+  }
+  return `<div class="sign-bar ok"><b>已核准</b>（${esc(signRocTs(doc.decided_at))}）。數字已鎖住，要改請主管或行政退回。<div class="muted" style="font-size:12px;margin-top:4px;">${trail}</div></div>`;
+}
+async function signSubmit(type, scope, yr, mo, title, html){
+  const r = await supaFetch('rpc/kpi_submit', { method:'POST', body: JSON.stringify({ p_type:type, p_scope:scope, p_yr:yr, p_mo:mo, p_title:title, p_html:html }) });
+  if(!r || r.ok === false) throw new Error((r && r.msg) || '送出失敗');
+  return r;
+}
+// ===== 簽核設定頁 =====
+function signEmpOpts(sel){
+  const ids = (sel || []).map(String);
+  return SIGN.emps.filter(e => e.status === '在職' || ids.includes(String(e.employee_id)))
+    .map(e => `<option value="${e.employee_id}"${ids.includes(String(e.employee_id)) ? ' selected' : ''}>${esc(e.name)}${e.employee_no ? '（' + esc(e.employee_no) + '）' : ''}</option>`).join('');
+}
+function signStageRow(type, scope, no, name, label){
+  const own = SIGN.stages.find(s => s.doc_type === type && (s.scope_id == null ? null : s.scope_id) === scope && s.stage_no === no);
+  const k = type + '|' + (scope == null ? '' : scope) + '|' + no;
+  const e = SIGN.edit[k] || {};
+  const ids = e.ids || (own ? own.approver_ids : []) || [];
+  const px = 'proxy' in e ? e.proxy : (own ? own.staff_proxy : false);
+  return `<tr><td>${esc(label)}</td><td>${esc(name)}</td>
+    <td><select multiple size="3" data-sign-stage="${k}" data-sign-name="${esc(name)}" style="min-width:220px;">${signEmpOpts(ids)}</select>
+      <div class="muted" style="font-size:11.5px;">${ids.length ? '已選：' + esc(ids.map(signEmpName).join('、')) : (scope != null && type === 'mp' ? '沒選就用共用設定' : '還沒設人（只能行政代簽）')}</div></td>
+    <td><input type="checkbox" data-sign-proxy-set="${k}"${px ? ' checked' : ''} style="width:auto;margin:0;"></td></tr>`;
+}
+async function signRenderSettings(){
+  const box = document.getElementById('sign_set_body'); if(!box) return;
+  if(!SIGN.ok){ box.innerHTML = '<div class="muted">線上簽核還沒開，請先在 Supabase 執行 SQL_300。</div>'; return; }
+  const depts = (typeof KPI !== 'undefined' ? KPI.depts : []) || [], plans = (typeof MP !== 'undefined' ? MP.plans : []) || [];
+  const head = '<thead><tr><th>適用</th><th>關卡</th><th>簽核人（按住 Ctrl 可以多選，任一人簽就過）</th><th>行政代簽</th></tr></thead>';
+  const kpiRows = depts.map(d => signStageRow('kpi', d.dept_id, 1, '部門主管', d.name)).join('')
+    + signStageRow('kpi', null, 2, '品質管理部', '全部部門共用') + signStageRow('kpi', null, 3, '總經理', '全部部門共用');
+  const mpRows = signStageRow('mp', null, 1, '提案人', '共用（方案沒另外設時）') + signStageRow('mp', null, 2, '提案部門主管', '共用（方案沒另外設時）')
+    + plans.map(p => signStageRow('mp', p.plan_id, 1, '提案人', p.code + ' ' + (p.dept || '')) + signStageRow('mp', p.plan_id, 2, '提案部門主管', p.code + ' ' + (p.dept || ''))).join('')
+    + signStageRow('mp', null, 3, '總經理', '全部方案共用');
+  // 簽名圖檔：所有設為簽核人的人
+  const ids = [...new Set(SIGN.stages.flatMap(s => s.approver_ids || []).map(Number))];
+  const files = await signListFiles(true);
+  box.innerHTML = `
+    <h3 style="margin:0 0 6px;font-size:14px;">KPI 月報：部門主管 → 品質管理部 → 總經理</h3>
+    <div class="table-scroll"><table class="kpi-inp">${head}<tbody>${kpiRows}</tbody></table></div>
+    <h3 style="margin:16px 0 6px;font-size:14px;">管理方案執行進度管制表：提案人 → 提案部門主管 → 總經理</h3>
+    <div class="table-scroll"><table class="kpi-inp">${head}<tbody>${mpRows}</tbody></table></div>
+    <button class="btn" id="sign_save" style="margin-top:10px;">儲存簽核設定</button>
+    <span class="muted" style="font-size:12px;margin-left:8px;">簽核人要有請假系統的員編帳號（行政在請假簽核設定產生開通碼）。改設定只影響之後送出的；已經在簽的照原本的人。</span>
+    <h3 style="margin:18px 0 6px;font-size:14px;">簽名圖檔</h3>
+    <div class="muted" style="margin-bottom:6px;">印表時，已核准的那一欄會印簽名圖；沒有上傳的印打字的名字。本人也可以在請假網頁「設定」自己上傳。白底會自動去掉。</div>
+    <div class="table-scroll"><table class="kpi-inp"><thead><tr><th>簽核人</th><th>目前的簽名</th><th></th></tr></thead><tbody>
+    ${ids.map(id => `<tr><td>${esc(signEmpName(id))}</td><td><span data-sig-thumb="${id}">${files.has(id + '.png') ? '載入中…' : '<span class="muted">沒有上傳</span>'}</span></td>
+      <td><label class="btn ghost" style="padding:5px 12px;display:inline-block;">上傳／更換<input type="file" accept="image/*" data-sig-up="${id}" style="display:none;"></label>
+        ${files.has(id + '.png') ? ` <button class="del-btn" data-sig-del="${id}">刪除</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">先在上面設定簽核人</td></tr>'}
+    </tbody></table></div>`;
+  for(const id of ids){ if(files.has(id + '.png')){ const u = await signUrl(id); const el = box.querySelector(`[data-sig-thumb="${id}"]`);
+    if(el) el.innerHTML = u ? `<img src="${esc(u)}" style="max-height:44px;background:#fff;border:1px solid #eee;">` : '<span class="muted">讀不到</span>'; } }
+}
+// 簽名照片：縮到 600×240 以內、白底變透明，存成 PNG
+function signShrink(file){
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 600 / img.width, 240 / img.height);
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height);
+      const px = g.getImageData(0, 0, c.width, c.height), a = px.data;
+      for(let i = 0; i < a.length; i += 4){ const l = (a[i] + a[i + 1] + a[i + 2]) / 3; if(l > 200) a[i + 3] = 0; else if(l > 150) a[i + 3] = Math.round((200 - l) / 50 * 255); }
+      g.putImageData(px, 0, 0);
+      c.toBlob(b => b ? res(b) : rej(new Error('圖檔轉換失敗')), 'image/png');
+    };
+    img.onerror = () => rej(new Error('讀不到這張圖'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+async function signUpload(empId, file){
+  const blob = await signShrink(file);
+  const r = await authFetch(`${SUPABASE_URL}/storage/v1/object/signatures/${empId}.png`, { method:'POST', headers:{ 'Content-Type':'image/png', 'x-upsert':'true' }, body: blob });
+  if(!r.ok) throw new Error('上傳失敗（' + r.status + '）' + await r.text().catch(() => ''));
+  delete SIGN.sigs[empId];
+}
+async function signSaveSettings(){
+  try{
+    for(const k of Object.keys(SIGN.edit)){
+      const [type, sc, no] = k.split('|'), scope = sc === '' ? null : Number(sc), e = SIGN.edit[k];
+      const own = SIGN.stages.find(s => s.doc_type === type && (s.scope_id == null ? null : s.scope_id) === scope && s.stage_no === Number(no));
+      const ids = e.ids || (own ? own.approver_ids : []);
+      const proxy = 'proxy' in e ? e.proxy : (own ? own.staff_proxy : false);
+      if(own){
+        if(type === 'mp' && scope != null && !ids.length && !proxy){ await supaFetch('kpi_sign_stages?stage_id=eq.' + own.stage_id, { method:'DELETE' }); continue; }
+        await supaFetch('kpi_sign_stages?stage_id=eq.' + own.stage_id, { method:'PATCH', body: JSON.stringify({ approver_ids: ids, staff_proxy: proxy }) });
+      }else if(ids.length || proxy){
+        await supaFetch('kpi_sign_stages', { method:'POST', body: JSON.stringify({ doc_type:type, scope_id:scope, stage_no:Number(no), stage_name:e.name, approver_ids:ids, staff_proxy:proxy }) });
+      }
+    }
+    SIGN.edit = {}; await signLoad(); await signRenderSettings(); alert('簽核設定已儲存。');
+  }catch(err){ alert('沒有存進去：' + err.message); }
+}
+{
+  const card = document.getElementById('signCard');
+  if(card){
+    card.addEventListener('change', async e => {
+      const t = e.target, k = t.getAttribute('data-sign-stage'), pk = t.getAttribute('data-sign-proxy-set'), up = t.getAttribute('data-sig-up');
+      if(k){ (SIGN.edit[k] = SIGN.edit[k] || {}).ids = [...t.selectedOptions].map(o => Number(o.value)); SIGN.edit[k].name = t.getAttribute('data-sign-name'); return; }
+      if(pk){ const sel = card.querySelector(`[data-sign-stage="${pk}"]`); (SIGN.edit[pk] = SIGN.edit[pk] || {}).proxy = t.checked; SIGN.edit[pk].name = sel ? sel.getAttribute('data-sign-name') : ''; return; }
+      if(up && t.files && t.files[0]){
+        try{ await signUpload(up, t.files[0]); await signRenderSettings(); }catch(err){ alert(err.message); }
+      }
+    });
+    card.addEventListener('click', async e => {
+      const t = e.target;
+      if(t.id === 'sign_save') return signSaveSettings();
+      const del = t.getAttribute && t.getAttribute('data-sig-del');
+      if(del){ if(!confirm('刪除 ' + signEmpName(del) + ' 的簽名圖檔？之後印表會改印名字。')) return;
+        try{ const r = await authFetch(`${SUPABASE_URL}/storage/v1/object/signatures/${del}.png`, { method:'DELETE' }); if(!r.ok) throw new Error('刪除失敗（' + r.status + '）');
+          delete SIGN.sigs[del]; await signRenderSettings(); }catch(err){ alert(err.message); } }
+    });
+  }
+}
+// 送出／撤回／代簽（KPI 與管理方案的卡片共用）
+document.addEventListener('click', async e => {
+  const t = e.target; if(!t.getAttribute) return;
+  const sub = t.getAttribute('data-sign-submit'), wd = t.getAttribute('data-sign-withdraw'), px = t.getAttribute('data-sign-proxy');
+  if(!sub && !wd && !px) return;
+  try{
+    if(sub){
+      const [type, sc] = sub.split('|'), scope = Number(sc);
+      if(type === 'kpi'){ await kpiSubmitDept(scope, true); }
+      else { await mpSubmitPlan(scope, true); }
+    }
+    if(wd){ if(!confirm('撤回這張簽核？撤回後數字解鎖，改好要重新送，從第一關重新簽。')) return;
+      const r = await supaFetch('rpc/kpi_withdraw', { method:'POST', body: JSON.stringify({ p_doc:Number(wd) }) }); if(r && r.ok === false) throw new Error(r.msg); }
+    if(px){ const cm = prompt('代簽說明（選填，例：總經理口頭同意）：', ''); if(cm === null) return;
+      const r = await supaFetch('rpc/kpi_act', { method:'POST', body: JSON.stringify({ p_doc:Number(px), p_action:'核准', p_comment:cm }) }); if(r && r.ok === false) throw new Error(r.msg); }
+    await signLoad(); kpiRender(); mpRender();
+  }catch(err){ alert(err.message); }
+});
+
 document.querySelectorAll('[data-page]').forEach(b => b.addEventListener('click', () => {
   document.querySelectorAll('[data-page]').forEach(x => x.className = 'btn' + (x === b ? '' : ' ghost'));
   document.getElementById('kpiCard').style.display = b.dataset.page === 'kpi' ? '' : 'none';
   document.getElementById('mpCard').style.display = b.dataset.page === 'mp' ? '' : 'none';
+  document.getElementById('signCard').style.display = b.dataset.page === 'sign' ? '' : 'none';
+  if(b.dataset.page === 'sign') signRenderSettings();
 }));
 (async function init(){
   await ensureLogin();
   // 系統帶入用：月度工時（成本降低的公里、工時）、人員（應稽核件數）。讀不到不影響填寫。
   try{ STATE.workHourMonthly = await sgetAll('work_hour_monthly?select=year_roc,month,total_hours,total_km,is_cumulative'); }catch(e){ console.warn(e); }
   try{ STATE.employees = await sgetAll('employees?select=employee_id,status,employee_type'); }catch(e){ console.warn(e); }
+  await signLoad();
   await Promise.all([kpiLoad(true), mpLoad(true)]);
 })();
 
