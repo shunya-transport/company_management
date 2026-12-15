@@ -251,6 +251,13 @@
                 <option value="其他">其他</option>
               </select>
             </label>
+            <label>付款狀態
+              <select id="po_paid">
+                <option value="未付款">未付款</option>
+                <option value="已付款">已付款</option>
+              </select>
+            </label>
+            <label>付款日期<input id="po_paid_date" type="date" title="選「已付款」時填；沒填會用今天"></label>
             <label>採購種類
               <select id="po_type">
                 <option value="例行性採購">例行性採購</option>
@@ -275,7 +282,7 @@
           </div>
           <div class="table-scroll">
             <table>
-              <thead><tr><th>採購編號</th><th>項次</th><th>申請日期</th><th>申請單位</th><th>供應商</th><th>品名/規格</th><th>數量</th><th>單價</th><th>總價</th><th>採購種類</th><th></th></tr></thead>
+              <thead><tr><th>採購編號</th><th>項次</th><th>申請日期</th><th>申請單位</th><th>供應商</th><th>品名/規格</th><th>數量</th><th>單價</th><th>總價</th><th>付款</th><th>採購種類</th><th></th></tr></thead>
               <tbody id="poTableBody"></tbody>
             </table>
           </div>
@@ -527,6 +534,22 @@
       </div>
 
     </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="poPayModal">
+  <div class="modal-box" style="max-width:560px;">
+    <button class="modal-close no-print" id="poPayClose">✕</button>
+    <h3 id="poPayTitle" style="margin:0 0 6px;font-size:17px;">付款資料</h3>
+    <div class="muted" id="poPaySub" style="margin-bottom:12px;"></div>
+    <div class="form-grid">
+      <label>發票號碼/公司<input id="pp_invoice" placeholder="選填"></label>
+      <label>付款方式<select id="pp_payment"></select></label>
+      <label>付款狀態<select id="pp_paid"><option value="未付款">未付款</option><option value="已付款">已付款</option></select></label>
+      <label>付款日期<input id="pp_paid_date" type="date"></label>
+    </div>
+    <label class="muted" style="display:flex;align-items:center;gap:6px;font-weight:400;margin:10px 0;"><input type="checkbox" id="pp_all" checked style="width:auto;margin:0;"> 整張採購單（同一個採購編號的每一項）一起改</label>
+    <button class="btn" id="pp_save">儲存</button>
   </div>
 </div>
 
@@ -1201,10 +1224,13 @@ function renderPoTable(){
       <td>${o.quantity??''} ${esc(o.unit||'')}</td>
       <td>${o.unit_price?'$'+o.unit_price:''}</td>
       <td><b>${o.total_price?'$'+Number(o.total_price).toLocaleString():''}</b></td>
+      <td style="white-space:nowrap;">${o.paid_status === '已付款' ? `<span class="pill green" title="${esc(o.paid_date || '')}">已付款</span>`
+          : o.paid_status === '未付款' ? '<span class="pill amber">未付款</span>' : '<span class="muted" style="font-size:12px;">未登記</span>'}
+        <button class="name-link" data-po-pay="${o.id}" title="補發票號碼、付款方式、已付款／未付款（整張採購單一起改）">付款</button></td>
       <td>${esc(o.purchase_type||'')}</td>
       <td>${deleteCell}</td>
     </tr>`;
-  }).join('') || `<tr><td colspan="11" class="empty">尚無採購登錄</td></tr>`;
+  }).join('') || `<tr><td colspan="12" class="empty">尚無採購登錄</td></tr>`;
 }
 
 // ============ 合格供應商 ============
@@ -2047,7 +2073,12 @@ function buildReceivingForm(orderNo, items, first){
       <tr>${pfTd('驗收結案', G + '" colspan="10')}</tr>
       <tr style="height:36px;">${pfTd('廠商單據', C + '" colspan="2')}${pfTd('□收據　' + checkbox(hasInv) + '發票', 'white-space:nowrap;font-size:11px;')}
         ${pfTd('會計', '" colspan="2')}${pfTd('', '" colspan="2')}
-        ${pfTd('付款<br>狀態　已付款', 'font-size:11px;" colspan="2')}${pfTd(pfMd(first.arrival_date), C)}</tr>
+        ${(() => { const ps = items.map(o => o.paid_status).filter(Boolean);
+            // 舊資料沒有付款狀態欄（SQL_299 前）照舊印「已付款＋到貨日」；有登記就照登記印，整張要每一項都已付款才印已付款
+            if(!ps.length) return pfTd('付款<br>狀態　已付款', 'font-size:11px;" colspan="2') + pfTd(pfMd(first.arrival_date), C);
+            const allPaid = items.every(o => o.paid_status === '已付款');
+            const pd = items.map(o => o.paid_date).filter(Boolean).sort().pop();
+            return pfTd('付款<br>狀態　' + (allPaid ? '已付款' : '未付款'), 'font-size:11px;" colspan="2') + pfTd(allPaid ? pfMd(pd || first.arrival_date) : '', C); })()}</tr>
     </table>
     <div style="font-size:10.5px;margin-top:6px;line-height:1.7;">
       <div>※1.進行驗收結案流程：採購（收集廠商單據）→提交會計單據正本→採購結案確認（單據影本佐證）。</div>
@@ -2313,6 +2344,9 @@ document.getElementById('po_add').addEventListener('click', async () => {
     unit_price: price, subtotal: fmt2(subtotal), tax: fmt2(tax), total_price: fmt2(subtotal+tax),
     invoice_no: document.getElementById('po_invoice').value.trim(),
     payment_method: document.getElementById('po_payment').value,
+    // 付款狀態（SQL_299）：已付款沒填日期就用今天；未付款不留日期
+    paid_status: document.getElementById('po_paid').value,
+    paid_date: document.getElementById('po_paid').value === '已付款' ? (document.getElementById('po_paid_date').value || todayISO()) : null,
     purchase_type: document.getElementById('po_type').value,
     notes: document.getElementById('po_notes').value.trim()
   });
@@ -2322,7 +2356,8 @@ document.getElementById('po_add').addEventListener('click', async () => {
     ['po_spec','po_qty','po_unit','po_price','po_tax','po_notes'].forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
     document.getElementById('po_item_no').value = (parseInt(document.getElementById('po_item_no').value, 10) || 1) + 1;
   }else{
-    ['po_no','po_apply_date','po_purchase_date','po_need_date','po_arrival_date','po_dept','po_applicant','po_supplier','po_spec','po_qty','po_unit','po_price','po_tax','po_invoice','po_notes'].forEach(id=>document.getElementById(id).value='');
+    document.getElementById('po_paid').value = '未付款';
+    ['po_no','po_apply_date','po_purchase_date','po_need_date','po_arrival_date','po_dept','po_applicant','po_supplier','po_spec','po_qty','po_unit','po_price','po_tax','po_invoice','po_notes','po_paid_date'].forEach(id=>document.getElementById(id).value='');
     document.getElementById('po_item_no').value = 1;
   }
   renderAll();
@@ -2335,7 +2370,57 @@ document.getElementById('po_first').addEventListener('click', () => { PO_PAGE.pa
 document.getElementById('po_prev').addEventListener('click', () => { PO_PAGE.page--; renderPoTable(); });
 document.getElementById('po_next').addEventListener('click', () => { PO_PAGE.page++; renderPoTable(); });
 document.getElementById('po_last').addEventListener('click', () => { PO_PAGE.page = 1e9; renderPoTable(); });
+// ===== 採購登錄：補發票、付款方式、已付款／未付款（SQL_299）=====
+let poPayId = null;
+function openPoPay(id){
+  const o = STATE.procurementOrders.find(x => String(x.id) === String(id));
+  if(!o) return;
+  poPayId = o.id;
+  const same = STATE.procurementOrders.filter(x => x.order_no === o.order_no);
+  document.getElementById('poPayTitle').textContent = '付款資料 — ' + (o.order_no || '');
+  document.getElementById('poPaySub').textContent = (o.supplier_name || '') + '　共 ' + same.length + ' 項　合計 $'
+    + same.reduce((s, x) => s + (Number(x.total_price) || 0), 0).toLocaleString();
+  const sel = document.getElementById('pp_payment');
+  sel.innerHTML = document.getElementById('po_payment').innerHTML;
+  if(o.payment_method && ![...sel.options].some(op => op.value === o.payment_method)) sel.insertAdjacentHTML('beforeend', `<option>${esc(o.payment_method)}</option>`);
+  sel.value = o.payment_method || '月結';
+  document.getElementById('pp_invoice').value = o.invoice_no || '';
+  document.getElementById('pp_paid').value = o.paid_status === '已付款' ? '已付款' : '未付款';
+  document.getElementById('pp_paid_date').value = o.paid_date ? String(o.paid_date).slice(0, 10) : '';
+  document.getElementById('pp_all').checked = true;
+  document.getElementById('poPayModal').classList.add('show');
+}
+function closePoPay(){ document.getElementById('poPayModal').classList.remove('show'); poPayId = null; }
+document.getElementById('poPayClose').addEventListener('click', closePoPay);
+document.getElementById('poPayModal').addEventListener('click', e => { if(e.target.id === 'poPayModal') closePoPay(); });
+document.getElementById('pp_paid').addEventListener('change', e => {
+  const d = document.getElementById('pp_paid_date');
+  if(e.target.value === '已付款' && !d.value) d.value = todayISO();
+});
+document.getElementById('po_paid').addEventListener('change', e => {
+  const d = document.getElementById('po_paid_date');
+  if(e.target.value === '已付款' && !d.value) d.value = todayISO();
+});
+document.getElementById('pp_save').addEventListener('click', async () => {
+  const o = STATE.procurementOrders.find(x => String(x.id) === String(poPayId));
+  if(!o){ closePoPay(); return; }
+  const paid = document.getElementById('pp_paid').value;
+  const vals = {
+    invoice_no: document.getElementById('pp_invoice').value.trim(),
+    payment_method: document.getElementById('pp_payment').value,
+    paid_status: paid,
+    paid_date: paid === '已付款' ? (document.getElementById('pp_paid_date').value || todayISO()) : null
+  };
+  const targets = document.getElementById('pp_all').checked ? STATE.procurementOrders.filter(x => x.order_no === o.order_no) : [o];
+  targets.forEach(x => Object.assign(x, vals));
+  try{ await saveState('procurement_orders', STATE.procurementOrders, true); }
+  catch(err){ if(/paid_status|paid_date/.test(String(err && err.message))) alert('請先在 Supabase 執行 SQL_299。'); return; }
+  closePoPay();
+  renderAll();
+});
 document.getElementById('poTableBody').addEventListener('click', async (e) => {
+  const payId = e.target.getAttribute('data-po-pay');
+  if(payId){ openPoPay(payId); return; }
   const askId = e.target.getAttribute('data-ask-del-po');
   const confirmId = e.target.getAttribute('data-confirm-del-po');
   const cancelId = e.target.getAttribute('data-cancel-del-po');
