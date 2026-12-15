@@ -608,8 +608,8 @@ function kpiSheetHtml(d, opts){
     return `<tr><td>${it.sort || ''}</td><td>${esc(it.proc || '')}</td><td>${esc(it.item || '')}</td><td>${esc(it.target || '')}</td><td class="l">${esc(it.method || '')}</td><td>${esc(it.who || '')}</td><td>${esc(it.timing || '')}</td>
       <td>${esc(r.m)}</td><td${ng(r.okM)}>${esc(r.mp)}</td><td>${esc(r.c)}</td><td${ng(r.okC)}>${esc(r.cp)}</td><td>${esc(it.owner || '')}</td></tr>`; }).join('');
   return `<div class="kpi-sheet">
-    <div class="h1">${esc(d.title || '')}</div>
-    <div class="h2">${KPI.yr} 年度過程監督、量測與分析評估管理表（${KPI.mo} 月）</div>
+    ${d.title ? `<div class="h1">${esc(d.title)}</div>` : ''}
+    <div class="h2">${KPI.yr} 年度過程監督、量測與分析評估管理表</div>
     <div class="meta"><span>部門別：${esc(d.name)}</span><span>制訂日期：${esc(madeRoc)}</span></div>
     <table><colgroup>${W.map(w => `<col style="width:${w}%">`).join('')}</colgroup>
       <tr><th rowspan="2">NO</th><th rowspan="2">過程名稱</th><th colspan="5">監督、量測資訊</th><th colspan="2">當月績效</th><th colspan="2">當年度累計績效</th><th rowspan="2">評估人員<br>(過程負責人)</th></tr>
