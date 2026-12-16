@@ -605,7 +605,7 @@ function kpiSheetHtml(d, opts){
   const madeRoc = (Number(made.slice(0, 4)) - 1911) + '/' + made.slice(5, 7) + '/' + made.slice(8, 10);
   const W = [4.5, 14, 17, 7, 19, 9, 6, 15, 8, 15, 8, 9];
   const rows = kpiDeptItems(d.dept_id).map(it => { const r = kpiCalc(it); const ng = v => v === false ? ' class="ng"' : '';
-    return `<tr><td>${it.sort || ''}</td><td>${esc(it.proc || '')}</td><td>${esc(it.item || '')}</td><td>${esc(it.target || '')}</td><td class="l">${esc(it.method || '')}</td><td>${esc(it.who || '')}</td><td>${esc(it.timing || '')}</td>
+    return `<tr class="kr"><td>${it.sort || ''}</td><td>${esc(it.proc || '')}</td><td>${esc(it.item || '')}</td><td>${esc(it.target || '')}</td><td class="l">${esc(it.method || '')}</td><td>${esc(it.who || '')}</td><td>${esc(it.timing || '')}</td>
       <td>${esc(r.m)}</td><td${ng(r.okM)}>${esc(r.mp)}</td><td>${esc(r.c)}</td><td${ng(r.okC)}>${esc(r.cp)}</td><td>${esc(it.owner || '')}</td></tr>`; }).join('');
   return `<div class="kpi-sheet">
     ${d.title ? `<div class="h1">${esc(d.title)}</div>` : ''}
@@ -628,12 +628,44 @@ function kpiRenderNg(){
   box.innerHTML = list.length ? `<div class="table-scroll"><table class="kpi-inp"><thead><tr><th>部門</th><th>項目</th><th>指標</th><th>本月實績</th><th>績效</th></tr></thead><tbody>${list.join('')}</tbody></table></div>`
     : '<div class="muted">這個月沒有未達標的項目。</div>';
 }
+// 列印時每一張表都剛好佔一頁 A4 橫式（可印範圍 281 × 194mm，留 2mm 保險）。
+// 太短：把項目列平均拉高到填滿一頁；太長：整張等比例縮小塞進一頁。
+// 用使用者自己電腦的字型量，所以不管有沒有標楷體都準。
+function sheetFitA4(area, stretchSel){
+  const MM = 96 / 25.4, W = 281, H = 192, lim = H * MM;
+  const keep = area.style.cssText;
+  area.style.cssText = 'display:block;position:absolute;left:-30000px;top:0;';
+  [...area.querySelectorAll('.kpi-sheet, .mp-sheet')].forEach(s => {
+    s.style.zoom = ''; s.style.height = ''; s.style.width = W + 'mm';
+    const hgt = () => s.getBoundingClientRect().height;
+    let h = hgt(), z = 1;
+    if(h > lim){
+      for(let i = 0; i < 4 && h > lim; i++){
+        z = z * lim / h * 0.995;
+        s.style.width = (W / z) + 'mm'; s.style.zoom = z; h = hgt();
+      }
+    }else{
+      const rows = [...s.querySelectorAll(stretchSel)];
+      if(rows.length && lim - h > 4){
+        const add = (lim - h - 2) / rows.length;
+        rows.map(tr => tr.getBoundingClientRect().height).forEach((rh, i) => { rows[i].style.height = (rh + add) + 'px'; });
+        for(let i = 0; i < 3 && hgt() > lim; i++){
+          const over = (hgt() - lim + 1) / rows.length;
+          rows.forEach(tr => { tr.style.height = (parseFloat(tr.style.height) - over) + 'px'; });
+        }
+      }
+    }
+    s.style.height = (H / z) + 'mm'; s.style.overflow = 'hidden';
+  });
+  area.style.cssText = keep;
+}
 async function kpiPrint(depts){
   if(typeof signPrepareSigs === 'function') await signPrepareSigs(depts.map(d => signDoc('kpi', d.dept_id, KPI.yr, KPI.mo)));
   if(Object.keys(KPI.edit).length && !confirm('還有 ' + Object.keys(KPI.edit).length + ' 項改過還沒存。\n印出來會用畫面上的數字，但沒存的下次打開就不見了。\n\n仍要列印嗎？')) return;
   let area = document.getElementById('mrPrintRoot');
   if(!area){ area = document.createElement('div'); area.id = 'mrPrintRoot'; document.body.appendChild(area); }
   area.innerHTML = '<style>@media print{ @page{ size:A4 landscape; margin:8mm; } }</style>' + depts.map(kpiSheetHtml).join('');
+  sheetFitA4(area, 'tr.kr');
   document.documentElement.classList.add('mr-printing');
   const fin = () => { document.documentElement.classList.remove('mr-printing'); area.innerHTML = ''; };
   window.addEventListener('afterprint', fin, { once:true });
@@ -984,6 +1016,7 @@ async function mpPrint(plans){
   let area = document.getElementById('mrPrintRoot');
   if(!area){ area = document.createElement('div'); area.id = 'mrPrintRoot'; document.body.appendChild(area); }
   area.innerHTML = '<style>@media print{ @page{ size:A4 landscape; margin:8mm; } }</style>' + plans.map(mpSheetHtml).join('');
+  sheetFitA4(area, 'tr.mp-r');
   document.documentElement.classList.add('mr-printing');
   const fin = () => { document.documentElement.classList.remove('mr-printing'); area.innerHTML = ''; };
   window.addEventListener('afterprint', fin, { once:true });
