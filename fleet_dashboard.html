@@ -5630,10 +5630,12 @@ function renderOverview(){
     </div>`).join('');
   document.getElementById('lesseeBars').innerHTML = rows || '<div class="empty">尚無出租中的板架</div>';
 
+  // 總覽只提醒在職的人（115/12 使用者要求：離職的都不用出現）
+  const _ovOn = new Set((STATE.employees || []).map(e => String(e.id)));
   const withExpiry = STATE.trainings
-    .filter(t => !t.on_hold && !t.no_expiry && t.expiry_date && daysUntil(t.expiry_date) <= 90 && !dlCoveredByDl(t))
+    .filter(t => !t.on_hold && !t.no_expiry && t.expiry_date && daysUntil(t.expiry_date) <= 90 && !dlCoveredByDl(t) && _ovOn.has(String(t.employee_id)))
     .sort((a,b)=> (a.expiry_date||'').localeCompare(b.expiry_date||''));
-  const noExpiryData = STATE.trainings.filter(t => !t.on_hold && !t.no_expiry && !t.expiry_date && !dlCoveredByDl(t));
+  const noExpiryData = STATE.trainings.filter(t => !t.on_hold && !t.no_expiry && !t.expiry_date && !dlCoveredByDl(t) && _ovOn.has(String(t.employee_id)));
   const alerts = [...withExpiry, ...noExpiryData];
   if(alerts.length===0){
     document.getElementById('trainingAlerts').innerHTML = '<div class="empty">目前沒有需要留意的證照</div>';
@@ -20409,7 +20411,9 @@ function renderRtHint(){
 function renderOverviewRetrain(){
   const box = document.getElementById('ovRetrain');
   if(!box) return;
-  const rows = (STATE.trainings || []).filter(t => rtStillOpen(t) && !rtIsPast(t))
+  // 總覽只提醒在職的人（115/12 使用者要求：離職的都不用出現）
+  const _on = new Set((STATE.employees || []).map(e => String(e.id)));
+  const rows = (STATE.trainings || []).filter(t => rtStillOpen(t) && !rtIsPast(t) && _on.has(String(t.employee_id)))
     .sort((a, b) => String(a.class_start_date || '').localeCompare(String(b.class_start_date || '')));
   const cnt = document.getElementById('ov_rt_count');
   if(cnt) cnt.textContent = rows.length ? `共 ${rows.length} 筆` : '';
