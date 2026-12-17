@@ -13306,6 +13306,11 @@ function renderStaffModalEdit(e){
   renderGateChecks('se_gates', 'se-gate', _curGates);
   document.getElementById('staffModalCancelBtn').addEventListener('click', () => renderStaffModalView(e));
   document.getElementById('staffModalSaveBtn').addEventListener('click', async () => {
+    {
+      const _no = document.getElementById('se_card').value.trim();
+      const _who = _no && _no !== String(e.access_card_no || '').trim() ? cardInUseBy(_no, e.id) : null;
+      if(_who && !confirm('門禁卡號 ' + _no + ' 目前還在「' + _who + '」手上使用中。\n\n確定還是要用這個卡號嗎？')) return;
+    }
     // 部門／職稱／公司別要換算成編號才存得進去，名稱欄存檔前會被濾掉
     const _orgBad = applyOrgIds(e,
       document.getElementById('se_dept').value,
@@ -13366,9 +13371,14 @@ function renderStaffModalEdit(e){
     const _cardNo = e.access_card_no;
     const _gates = gatesJoin(readGateChecks('se-gate'));
     e.bp_alcohol_status = bpStatusFromGates(_gates, e.employee_type);
-    let _card = STATE.accessCards.find(c => c.employee_id === e.id);
+    // 只找他手上還在用的那張（已繳回的是歷史，不能拿來覆蓋，復職的人才不會接回舊卡的繳回日）
+    let _card = STATE.accessCards.find(c => c.employee_id === e.id && !c.returned_date);
     if(_cardNo){
-      if(_card){ _card.card_no = _cardNo; _card.region = e.region; _card.gates = _gates; }
+      if(_card && String(_card.card_no || '').trim() !== _cardNo){
+        // 換卡：舊卡填繳回日留著當歷史，另開一張新卡
+        _card.returned_date = todayISO(); _card = null;
+      }
+      if(_card){ _card.region = e.region; _card.gates = _gates; }
       else{
         const _cid = nextId(STATE.accessCards);
         STATE.accessCards.push({id:_cid, card_id:_cid, employee_id:e.id, card_no:_cardNo, region:e.region, gates:_gates});
@@ -24580,11 +24590,8 @@ document.getElementById('sf_add').addEventListener('click', async () => {
   const cardRegion = document.getElementById('sf_card_region').value.trim()
                      || document.getElementById('sf_region').value.trim();
   if(cardNo){
-    const dup = STATE.accessCards.find(c => String(c.card_no||'').trim() === cardNo);
-    if(dup){
-      const owner = STATE.employees.find(x => x.id === dup.employee_id);
-      if(!confirm('門禁卡號 ' + cardNo + ' 已經發給「' + (owner ? owner.name : '其他人') + '」了。\n\n確定還是要用這個卡號嗎？')) return;
-    }
+    const dupWho = cardInUseBy(cardNo, null);
+    if(dupWho && !confirm('門禁卡號 ' + cardNo + ' 目前還在「' + dupWho + '」手上使用中。\n\n確定還是要用這個卡號嗎？')) return;
     if(!cardGates && !confirm('這張卡一個門禁點都沒有勾，等於發了一張不能通行的卡。\n\n確定要這樣建立嗎？')) return;
   }
   // 部門／職稱／公司別要換算成編號才存得進去，名稱欄存檔前會被濾掉
@@ -24803,6 +24810,23 @@ function historyRowFor(emp, resignDate, reason){
   return out;
 }
 
+// 門禁卡號目前在誰手上。只看還在用的：已繳回／已遺失／已停用的卡可以回收再發，不算重複；本人也不算。
+// 115/12 起：舊版連已繳回的卡也算，離職同仁繳回的卡再發給新人就會跳「已經發給其他人」。
+function cardInUseBy(cardNo, exceptEmpId){
+  const no = String(cardNo || '').trim();
+  if(!no) return null;
+  const me = x => exceptEmpId != null && String(x) === String(exceptEmpId);
+  const nameOf = id => { const p = (STATE.employees || []).find(x => x.id === id)
+      || (STATE.employeesHistory || []).find(x => x.id === id); return p ? p.name : ''; };
+  const c = (STATE.accessCards || []).find(x => String(x.card_no || '').trim() === no && !x.returned_date && !me(x.employee_id));
+  if(c) return nameOf(c.employee_id) || '其他人';
+  const e = (STATE.employees || []).find(x => String(x.access_card_no || '').trim() === no && !me(x.id));
+  if(e) return e.name;
+  const r = (STATE.accessCardRoster || []).find(x => String(x.card_no || '').trim() === no && !x.returned_date
+      && !['已繳回', '已遺失', '已停用'].includes(x.card_status) && !(x.employee_id != null && me(x.employee_id)));
+  if(r) return r.name || '其他人';
+  return null;
+}
 // 離職會動到什麼、不會動到什麼，按下去之前先講清楚。
 // 「會收回」的東西是我們自己在程式裡處理掉的；「保留」的那些是歷史紀錄，一筆都不刪。
 function resignImpactOf(emp){
@@ -24812,7 +24836,10 @@ function resignImpactOf(emp){
     equip:   cnt(STATE.employeeEquipment, x => x.employee_id === id && x.status === '使用中'),
     phone:   cnt(STATE.companyPhones,     x => x.employee_id === id && x.status !== '已歸還'),
     instr:   cnt(STATE.instruments,       x => x.current_holder_id === id),
-    card:    cnt(STATE.accessCards,       x => x.employee_id === id && !x.returned_date) + (String(emp.access_card_no || '').trim() ? 1 : 0),
+    // 同一張卡會同時記在「個人門禁卡紀錄」和人員主檔的「門禁卡號」，以卡號去重複，不然一張會算成兩張
+    card:    new Set((STATE.accessCards || []).filter(x => x.employee_id === id && !x.returned_date)
+                .map(x => String(x.card_no || '').trim())
+                .concat([String(emp.access_card_no || '').trim()]).filter(Boolean)).size,
     ext:     cnt(STATE.officeExtensions,  x => x.employee_id === id),
     check:   cnt(STATE.docChecklist,      x => x.employee_id === id),
     medical: cnt(STATE.medicalExamRecords, x => x.employee_id === id),
