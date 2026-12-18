@@ -17586,6 +17586,14 @@ function maintNormalize(){
     if(typeof x.mileage_estimated === 'boolean') x.mileage_estimated = x.mileage_estimated ? 1 : 0;
   });
 }
+// 找某台車某一類的保養排程：先比車輛編號，再比車號（去掉空白、橫線、大小寫）。
+function schedFindFor(vid, plate, type){
+  const np = x => String(x || '').replace(/[\s\-－]/g, '').toUpperCase();
+  return (STATE.maintSchedules || []).find(s => s.maintenance_type === type
+           && vid != null && s.vehicle_id != null && String(s.vehicle_id) === String(vid))
+      || (STATE.maintSchedules || []).find(s => s.maintenance_type === type && plate && np(s.plate) === np(plate))
+      || null;
+}
 async function saveMaintRecords(){
   maintNormalize();
   // 注意：這裡一定要直接呼叫 saveState，不能再走 saveMaintRecords，會無限遞迴
@@ -17934,7 +17942,7 @@ async function saveMaintEdit(){
       String(x.description||'').indexOf(type + '：') === 0 &&
       String(x.maintenance_date||'').slice(0,10) > date);
     if(!_newer){
-      let sched = STATE.maintSchedules.find(s => s.plate===rec.plate && s.maintenance_type===type);
+      let sched = schedFindFor(rec.vehicle_id || plateToVehicleId(rec.plate), rec.plate, type);
       if(sched){
         sched.last_service_date = date;
         if(mileage != null) sched.last_service_mileage = mileage;
@@ -27931,14 +27939,16 @@ document.getElementById('mr_add').addEventListener('click', async () => {
 
   // 小保養/大保養：同步更新保養週期紀錄，供到期估算使用
   if(type==='小保養' || type==='大保養'){
-    let sched = STATE.maintSchedules.find(s => s.plate===plate && s.maintenance_type===type);
+    // 用車輛編號找排程：車號欄可能只打「9567」，跟排程上的「KLG-9567」對不起來，
+    // 舊版因此找不到、又新增一筆，撞到「同車同類型只能一筆」被資料庫擋下（115/12 修正）。
+    let sched = schedFindFor(_mv.id, _mv.plate, type);
     if(sched){
       sched.last_service_date = date;
       if(mileage != null) sched.last_service_mileage = mileage;
-      if(!sched.vehicle_id) sched.vehicle_id = plateToVehicleId(plate);
+      if(!sched.vehicle_id) sched.vehicle_id = _mv.id;
     }else{
       STATE.maintSchedules.push({
-        id: nextId(STATE.maintSchedules), plate, vehicle_id: plateToVehicleId(plate), maintenance_type: type,
+        id: nextId(STATE.maintSchedules), plate: _mv.plate, vehicle_id: _mv.id, maintenance_type: type,
         last_service_date: date, last_service_mileage: mileage
       });
     }
