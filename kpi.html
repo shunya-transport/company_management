@@ -672,16 +672,26 @@ async function kpiPrint(depts){
   setTimeout(() => { window.print(); setTimeout(fin, 1500); }, 150);
 }
 // 系統帶入：調度成本的公里、工時（工時統計的月度工時）；環安衛應稽核件數（在職直接人員 ÷ 5，無條件進位）
-function kpiSysFill(){
+async function kpiSysFill(){
   const d = KPI.depts.find(x => x.dept_id === KPI.dept); if(!d) return;
   const msg = [];
+  // 1 月的「上月」是去年 12 月，那一年的數字沒有載進來，另外去雲端抓（跨年度用）
+  let prevYearDec = [];
+  if(KPI.mo === 1){
+    const ids = kpiDeptItems(d.dept_id).filter(it => it.sys_key === 'cost').map(it => it.item_id);
+    if(ids.length){
+      try{ prevYearDec = await supaFetchAll('kpi_values?select=*&year_roc=eq.' + (KPI.yr - 1) + '&month=eq.12&item_id=in.(' + ids.join(',') + ')') || []; }
+      catch(e){ prevYearDec = []; }
+    }
+  }
   kpiDeptItems(d.dept_id).forEach(it => {
     if(!it.sys_key || !kpiActive(it)) return;
     const e = KPI.edit[it.item_id] = JSON.parse(JSON.stringify(kpiCur(it)));
     if(it.sys_key === 'cost'){
       const wm = (y, m) => (STATE.workHourMonthly || []).find(r => Number(r.year_roc) === y && Number(r.month) === m && !r.is_cumulative);
       const py = KPI.mo === 1 ? KPI.yr - 1 : KPI.yr, pm = KPI.mo === 1 ? 12 : KPI.mo - 1;
-      const a = wm(KPI.yr, KPI.mo), b = wm(py, pm), prev = kpiRow(it.item_id, KPI.mo - 1);
+      const a = wm(KPI.yr, KPI.mo), b = wm(py, pm),
+        prev = KPI.mo === 1 ? (prevYearDec.find(r => r.item_id === it.item_id) || null) : kpiRow(it.item_id, KPI.mo - 1);
       e.extra = e.extra || {};
       if(a){ e.extra.km = Number(a.total_km); e.extra.hr = Number(a.total_hours); }
       if(b){ e.extra.pkm = Number(b.total_km); e.extra.phr = Number(b.total_hours); }
