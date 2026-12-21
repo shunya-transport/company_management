@@ -4130,8 +4130,9 @@ function lesseeNameToId(name){
 }
 function leaveRegSeq(r){
   // 取出請假編號的流水號部分，用來比大小；沒有編號的排最後
-  const m = r.reg_no && String(r.reg_no).match(/^H110(\d+)$/);
-  return m ? parseInt(m[1],10) : -1;
+  // H＋民國年 3 碼＋流水號（116 年起每年重編，例 H1160001）；年份大的排前面
+  const m = r.reg_no && String(r.reg_no).trim().match(/^H(\d{3})(\d+)$/);
+  return m ? Number(m[1]) * 1e6 + parseInt(m[2],10) : -1;
 }
 function latestLeaveRegNo(){
   // 目前已登錄的最大編號
@@ -4148,13 +4149,18 @@ function nextLeaveRegNo(){
   // 位數固定 4 位（全長 8 碼，例如 H1101083）。
   // 不跟著現有資料長度走：只要有一筆打歪成 9 碼（H11001084 那種），
   // 之後產生的號碼就會全部被帶成 9 碼，所以這裡寫死 4 位。
+  // 116 年起改成「H＋登錄當年民國年＋4 位流水號」，每年從 0001 重編（例 H1160001、H1170001）。
+  // 資料庫的觸發器 leave_reg_no_310 也照同一套規則補號，兩邊不會打架。
   const WIDTH = 4;
-  let maxSeq = 1083;
+  const roc = new Date().getFullYear() - 1911;
+  const PFX = roc >= 116 ? 'H' + roc : 'H110';
+  let maxSeq = PFX === 'H110' ? 1083 : 0;
+  const re = new RegExp('^' + PFX + '(\\d{1,4})$');
   STATE.leaveRecords.forEach(r => {
-    const m = r.reg_no && String(r.reg_no).trim().match(/^H110(\d{1,4})$/);
+    const m = r.reg_no && String(r.reg_no).trim().match(re);
     if(m) maxSeq = Math.max(maxSeq, parseInt(m[1],10));
   });
-  return 'H110' + String(maxSeq+1).padStart(WIDTH,'0');
+  return PFX + String(maxSeq+1).padStart(WIDTH,'0');
 }
 function nextOvertimeRegNo(){
   // 加班登錄編號跟請假一樣是 H110 + 4 位流水號，一路往下接（目前到 H1101428）。
