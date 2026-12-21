@@ -17285,32 +17285,45 @@ function extListCsv(){
 }
 
 function buildExtList(){
+  // A5 直式（115/12 使用者要求：重新排版、字放大）。分機合成一張表、區域併格；車場辦公室 TEL／FAX 疊兩行，地址自成一欄。
   const stamp = (extraVal('ex_roster_date') || todayISO()).replace(/-/g,'');
-  const th = 'padding:6px 8px;border:1px solid #333;background:#f5f5f5;text-align:center;font-weight:700;';
-  const td = 'padding:6px 8px;border:1px solid #333;text-align:center;';
-  const tdL = 'padding:6px 8px;border:1px solid #333;';
-  let html = '';
+  const B = 'border:1.2px solid #222;';
+  const th = B + 'padding:1.4mm 1.5mm;background:#eef1f5;text-align:center;font-weight:700;font-size:14px;line-height:1.3;';
+  const td = B + 'padding:1.2mm 1.5mm;text-align:center;font-size:16px;line-height:1.35;';
+  const tdL = B + 'padding:1.2mm 2mm;text-align:left;font-size:13.5px;line-height:1.45;';
+  let rows = '';
   PHONE_REGION_ORDER.forEach(rg => {
     const list = extListRows().filter(x => x.region === rg);
-    html += `<div style="margin-bottom:14px;">
-      <div style="font-weight:700;margin-bottom:4px;">${esc(rg)}分機表</div>
-      <table style="width:100%;border-collapse:collapse;font-size:12.5px;">
-        <thead><tr><th style="${th}">名稱</th><th style="${th}">分機</th></tr></thead>
-        <tbody>${list.map(x => `<tr><td style="${td}">${esc(x.display_name||'')}</td><td style="${td}">${esc(x.ext_no||'')}</td></tr>`).join('')
-          || `<tr><td style="${td}" colspan="2">尚未登錄分機</td></tr>`}</tbody>
-      </table></div>`;
+    if(!list.length){
+      rows += `<tr><td style="${td}font-weight:700;">${esc(rg)}</td><td style="${td}color:#888;font-size:14px;" colspan="2">尚未登錄分機</td></tr>`;
+      return;
+    }
+    list.forEach((x, i) => {
+      rows += `<tr>${i === 0 ? `<td style="${td}font-weight:700;" rowspan="${list.length}">${esc(rg)}</td>` : ''}`
+            + `<td style="${td}">${esc(x.display_name||'')}</td><td style="${td}font-weight:700;font-size:18px;">${esc(x.ext_no||'')}</td></tr>`;
+    });
   });
   const locs = STATE.officeLocations.slice().sort((a,b) => phoneRegionRank(a.region) - phoneRegionRank(b.region));
-  html += `<div style="font-weight:700;margin:16px 0 4px;">車場辦公室</div>
-    <table style="width:100%;border-collapse:collapse;font-size:12.5px;">
-      <thead><tr><th style="${th}">區別</th><th style="${th}">TEL</th><th style="${th}">FAX</th><th style="${th}">地址</th></tr></thead>
-      <tbody>${locs.map(l => `<tr><td style="${td}">${esc(l.region||'')}</td><td style="${td}">${esc(l.tel||'')}</td><td style="${td}">${esc(l.fax||'')}</td><td style="${tdL}">${esc(l.address||'')}</td></tr>`).join('')
-        || `<tr><td style="${td}" colspan="4">尚未登錄</td></tr>`}</tbody>
-    </table>`;
-  return `
-    <h2 style="text-align:center;letter-spacing:3px;margin-bottom:18px;">桌機分機表${esc(stamp)}</h2>
-    ${html}
-    <div style="margin-top:14px;font-size:11.5px;color:#888;">製表日期：${todayROC()}</div>`;
+  const locRows = locs.map(l => `<tr><td style="${td}font-weight:700;">${esc(l.region||'')}</td>
+      <td style="${tdL}">TEL ${String(l.tel||'').split(/[、,，]/).map(t => esc(t.trim())).filter(Boolean).join('<br>　　')}<br>FAX ${esc(l.fax||'')}</td>
+      <td style="${tdL}">${esc(l.address||'')}</td></tr>`).join('')
+    || `<tr><td style="${td}" colspan="3">尚未登錄</td></tr>`;
+  return `<style>@page{ size:A5 portrait; margin:7mm; }</style>
+    <div style="width:131mm;margin:0 auto;font-family:'Noto Sans TC','Microsoft JhengHei',sans-serif;color:#111;">
+    <h2 style="text-align:center;letter-spacing:3px;margin:0 0 3mm;font-size:22px;">桌機分機表 ${esc(stamp)}</h2>
+    <table style="width:100%;border-collapse:collapse;table-layout:fixed;">
+      <colgroup><col style="width:20%"><col style="width:52%"><col style="width:28%"></colgroup>
+      <thead><tr><th style="${th}">區域</th><th style="${th}">名稱</th><th style="${th}">分機</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div style="font-weight:700;font-size:16px;margin:4mm 0 1.5mm;">車場辦公室</div>
+    <table style="width:100%;border-collapse:collapse;table-layout:fixed;">
+      <colgroup><col style="width:14%"><col style="width:40%"><col style="width:46%"></colgroup>
+      <thead><tr><th style="${th}">區別</th><th style="${th}">電話／傳真</th><th style="${th}">地址</th></tr></thead>
+      <tbody>${locRows}</tbody>
+    </table>
+    <div style="margin-top:3mm;font-size:12px;color:#777;text-align:right;">製表日期：${todayROC()}</div>
+    </div>`;
 }
 
 // ===== 公務機門號管理（行政資料頁）=====
