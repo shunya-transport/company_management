@@ -8653,6 +8653,25 @@ function insCarryPenWage(srcRow, amount){
   const calc = Math.min(Math.max(a, IB_PENSION_MIN), IB_PENSION_MAX);
   return (sameLabor && sameInjury && w !== calc) ? w : null;
 }
+// 保費補助（115/12）：身心障礙者自付保費補助——勞保個人、健保「本人那一份」按比例減；眷屬那幾份照收。
+// 人員主檔記住（employees.ins_subsidy），每一期產生時自動套用；表上也可以臨時改、或選「自訂」直接填減多少。
+const INS_SUBSIDY = { '身障輕度':0.25, '身障中度':0.5, '身障重度':1, '身障極重度':1 };
+function insCarrySubFix(x, r){
+  if(!x || !r || !r.subsidy) return x;
+  let dl = 0, dh = 0;
+  if(r.subsidy === '自訂'){ dl = Number(r.subLabor) || 0; dh = Number(r.subHealth) || 0; }
+  else{
+    const f = INS_SUBSIDY[r.subsidy] || 0;
+    dl = Math.round((Number(x.selfLabor) || 0) * f);
+    const unit = x.selfHealth > 0 ? (Number(x.selfHealthUnit) || 0) : 0;   // 健保本人那一份（月中離職不收時是 0）
+    dh = Math.round(unit * f);
+  }
+  dl = Math.min(dl, Number(x.selfLabor) || 0); dh = Math.min(dh, Number(x.selfHealth) || 0);
+  x.subLabor = dl; x.subHealth = dh;
+  x.selfLabor -= dl; x.selfHealth -= dh;
+  x.selfTotal = x.selfLabor + x.selfHealth;
+  return x;
+}
 function insCarryNhiFix(x, selfZero){
   if(!x || !selfZero) return x;
   x.selfHealth = 0;
@@ -8775,7 +8794,8 @@ function insCarryBuild(){
     const penWage = insCarryPenWage(s, amt.amount);
     // 上一期健保署明細表個人自付是 0、單位照收 → 有保費補助資格（115/09 一位全額補助），這一期也先當 0
     const nhiSelfZero = !!(s && Number(s.personal_health) === 0 && Number(s.employer_health) > 0);
-    const x = insCarryNhiFix(insCarryPenFix(insCarryEstimate(amt.amount, depUse, rate, win.days, chargeH), penWage, win.days), nhiSelfZero)
+    const subsidy = (e && e.ins_subsidy) || '';
+    const x = insCarrySubFix(insCarryNhiFix(insCarryPenFix(insCarryEstimate(amt.amount, depUse, rate, win.days, chargeH), penWage, win.days), nhiSelfZero), { subsidy: subsidy })
            || insCarryZero(amt.amount, rate, win.days);
     if(amt.amount && !insCarryEstimate(amt.amount, depUse, rate, win.days, chargeH)){
       skipped.push({ name: name, company: company, why: '投保金額 ' + amt.amount + ' 查不到對應級距（級距表最高 120,900）' });
@@ -8784,6 +8804,7 @@ function insCarryBuild(){
       name: name, company: company, isNew: !s, amountFrom: amt.from,
       emp: e, src: s, est: x, dep: dep, free: free, rate: rate,
       amount: amt.amount, days: win.days, win: win, chargeHealth: chargeH, left: !!p.left, penWage: penWage, amount0: amt.amount, nhiSelfZero: nhiSelfZero,
+      subsidy: subsidy, subsidy0: subsidy, subLabor: 0, subHealth: 0,
       depUse: depUse, depFrom: depFrom, depRoster: depRoster, depBilled: depBilled,
       row: {
         year_roc: Math.floor(dstKey / 100), month: dstKey % 100,
@@ -8824,7 +8845,7 @@ function insCarryApply(i){
   if(!r) return;
   // 表上改了投保金額，就不再沿用上一期的勞退提繳工資
   if(r.penWage && Number(r.amount) !== Number(r.amount0)) r.penWage = null;
-  const x = insCarryNhiFix(insCarryPenFix(insCarryEstimate(r.amount, r.depUse, r.rate, r.days, r.chargeHealth), r.penWage, r.days), r.nhiSelfZero)
+  const x = insCarrySubFix(insCarryNhiFix(insCarryPenFix(insCarryEstimate(r.amount, r.depUse, r.rate, r.days, r.chargeHealth), r.penWage, r.days), r.nhiSelfZero), r)
         || insCarryZero(r.amount, r.rate, r.days);
   r.est = x;
   r.needAmount = !(Number(r.amount) > 0);
@@ -8858,6 +8879,10 @@ function insCarryWhyHtml(r){
     bits.push('<span style="color:#b26a00;">眷口依對帳單 ' + r.depBilled + ' 口（主檔 ' + r.depRoster + '）</span>');
   return bits.join('　');
 }
+function insCarrySubText(r){
+  const x = r && r.est; if(!x || !(x.subLabor || x.subHealth)) return '';
+  return '勞保減 ' + (x.subLabor || 0) + '、健保減 ' + (x.subHealth || 0);
+}
 function insCarryPeopleTable(d){
   const n = v => Number(v || 0).toLocaleString('en-US');
   return `<div class="table-scroll" style="max-height:420px;margin:10px 0;">
@@ -8865,6 +8890,7 @@ function insCarryPeopleTable(d){
       <thead><tr>
         <th>姓名</th><th style="width:150px;">行號</th><th style="width:110px;">投保金額</th>
         <th style="width:72px;">眷口</th><th style="width:88px;">投保日數</th><th style="width:60px;">健保</th>
+        <th style="width:150px;" title="身心障礙者自付保費補助：勞保個人、健保本人那一份按比例減（輕度 1/4、中度 1/2、重度以上全額）">保費補助</th>
         <th style="text-align:right;">公司負擔</th><th style="text-align:right;">員工自付</th><th>備註</th>
       </tr></thead>
       <tbody id="insCarryBody">${d.rows.map((r, i) => `<tr data-cr="${i}">
@@ -8881,6 +8907,13 @@ function insCarryPeopleTable(d){
              title="勞保、職災、勞退按這個日數 ÷ 30 折算；整月請填 30"></td>
         <td style="text-align:center;"><input type="checkbox" class="cr-in" data-cr-k="chargeHealth" data-cr-i="${i}"
              ${r.chargeHealth ? 'checked' : ''} style="width:auto;margin:0;" title="健保不按日折算，加保當月就收整月；同月加保又退保要不要收請依對帳單勾選"></td>
+        <td><select class="cr-in" data-cr-k="subsidy" data-cr-i="${i}" style="width:120px;font-size:12px;">
+             ${[['', '無'], ['身障輕度', '身障輕度 1/4'], ['身障中度', '身障中度 1/2'], ['身障重度', '身障重度 全額'], ['身障極重度', '身障極重度 全額'], ['自訂', '自訂金額']]
+               .map(o => `<option value="${o[0]}"${(r.subsidy || '') === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>
+           <div data-cr-subc="${i}" style="display:${r.subsidy === '自訂' ? 'flex' : 'none'};gap:4px;margin-top:3px;">
+             <input type="number" class="cr-in" data-cr-k="subLabor" data-cr-i="${i}" value="${r.subLabor || ''}" placeholder="勞保減" style="width:58px;font-size:12px;">
+             <input type="number" class="cr-in" data-cr-k="subHealth" data-cr-i="${i}" value="${r.subHealth || ''}" placeholder="健保減" style="width:58px;font-size:12px;"></div>
+           <div class="muted" data-cr-subt="${i}" style="font-size:11px;">${insCarrySubText(r)}</div></td>
         <td style="text-align:right;" data-cr-emp="${i}">${n(r.est.empTotal)}</td>
         <td style="text-align:right;" data-cr-self="${i}">${n(r.est.selfTotal)}</td>
         <td>${insCarryWhyHtml(r)}</td>
@@ -9085,7 +9118,14 @@ function insCarryRender(){
     else if(k === 'depUse')  r.depUse = Math.max(0, Math.min(3, Number(el.value) || 0));
     else if(k === 'days')    r.days = Math.max(0, Math.min(INS_DAY_BASE, Number(el.value) || 0));
     else if(k === 'amount')  r.amount = Math.max(0, Number(el.value) || 0);
+    else if(k === 'subsidy'){
+      r.subsidy = el.value;
+      const box = body.querySelector(`[data-cr-subc="${i}"]`); if(box) box.style.display = r.subsidy === '自訂' ? 'flex' : 'none';
+    }
+    else if(k === 'subLabor')  r.subLabor  = Math.max(0, Number(el.value) || 0);
+    else if(k === 'subHealth') r.subHealth = Math.max(0, Number(el.value) || 0);
     insCarryApply(Number(i));
+    { const st = body.querySelector(`[data-cr-subt="${i}"]`); if(st) st.textContent = insCarrySubText(r); }
     const fmt = v => Number(v || 0).toLocaleString('en-US');
     const te = body.querySelector(`[data-cr-emp="${i}"]`), ts = body.querySelector(`[data-cr-self="${i}"]`);
     if(te) te.textContent = fmt(r.est.empTotal);
@@ -9708,6 +9748,16 @@ function insCarryCsv(){
         console.warn('預估快照沒存成功', e);
         _estMsg = '（預估快照沒存成功：雲端可能還沒執行 SQL_228）';
       }
+      // 保費補助記到人員主檔，下一期產生時自動套用（「自訂」是一次性的，不記）
+      try{
+        let _subChanged = false;
+        d.rows.forEach(r => {
+          if(r.subsidy === '自訂' || (r.subsidy || '') === (r.subsidy0 || '')) return;
+          const emp = (STATE.employees || []).find(x => r.emp && String(x.id) === String(r.emp.id));
+          if(emp){ emp.ins_subsidy = r.subsidy || null; _subChanged = true; }
+        });
+        if(_subChanged) await saveState('roster_employees', STATE.employees, true);
+      }catch(e){ console.warn('保費補助沒記到人員主檔', e); _estMsg += '（保費補助沒記到人員主檔：雲端可能還沒執行 SQL_313）'; }
       // 重新把月報讀回來，表單生成那邊才看得到新的一期
       const cols = 'record_id,year_roc,month,account_type,name,employee_no,region,company_name,dept_name,position_name,'
         + 'insured_date,labor_insured_amount,injury_insured_amount,pension_insured_amount,health_insured_amount,dependents_count,'
