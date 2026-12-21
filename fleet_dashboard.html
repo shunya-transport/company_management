@@ -761,6 +761,34 @@
         </div>
       </div>
     </div>
+    <div class="card" id="medExamCard">
+      <h2>年度體檢與告知單<span class="count-badge" id="mx_count"></span></h2>
+      <div class="muted" style="margin-bottom:8px;">3 月起陸續體檢：勾人、填體檢日期整批登錄，要簽告知單的勾「列入告知單」。報告回來要發告知單時，按「產生告知單」就依新竹／台中／台南分頁、每頁 10 人印出來（有／無留白手寫），印過的會記下產生日，下次只印新加的。簽回來勾人按「標記已簽收」。</div>
+      <div class="toolbar no-print">
+        <select id="mx_yr" style="width:auto;"></select>
+        <select id="mx_region" style="width:auto;"><option value="all">全部區域</option><option>新竹</option><option>台中</option><option>台南</option></select>
+        <input id="mx_q" placeholder="搜尋姓名／工號" style="min-width:160px;">
+      </div>
+      <div class="toolbar no-print" style="margin-top:6px;">
+        <label class="muted" style="display:inline-flex;align-items:center;gap:6px;">體檢日期<input type="date" id="mx_date" style="width:auto;"></label>
+        <input id="mx_hosp" placeholder="醫院（選填）" style="width:150px;">
+        <label class="muted" style="display:inline-flex;align-items:center;gap:5px;font-weight:400;"><input type="checkbox" id="mx_flag" checked style="width:auto;margin:0;">列入告知單</label>
+        <button class="btn" id="mx_add">勾選的人登錄體檢日期</button>
+      </div>
+      <div class="toolbar no-print" style="margin-top:6px;">
+        <label class="muted" style="display:inline-flex;align-items:center;gap:6px;">製單日期<input type="date" id="mx_made" style="width:auto;"></label>
+        <button class="btn" id="mx_gen">產生告知單</button>
+        <button class="btn ghost" id="mx_reprint">重印勾選的人</button>
+        <label class="muted" style="display:inline-flex;align-items:center;gap:6px;margin-left:10px;">簽收日<input type="date" id="mx_sign_date" style="width:auto;"></label>
+        <button class="btn ghost" id="mx_sign">勾選的人標記已簽收</button>
+      </div>
+      <div class="muted" id="mx_sum" style="margin:8px 0;"></div>
+      <div class="table-scroll" style="max-height:520px;">
+        <table><thead><tr><th style="width:34px;"><input type="checkbox" id="mx_sel_all" style="width:auto;margin:0;" title="全選目前列出的人"></th>
+          <th>工號</th><th>公司</th><th>姓名</th><th>區域</th><th>本年度體檢日</th><th>醫院</th><th>列入告知單</th><th>告知單產生</th><th>簽收</th><th>告知日期（有異常才填）</th></tr></thead>
+          <tbody id="mxBody"></tbody></table>
+      </div>
+    </div>
 
   </div>
 
@@ -3333,6 +3361,7 @@
       </label>
       <label>下次應檢日<input id="med_next" type="date"></label>
       <label>備註<input id="med_notes" placeholder="選填"></label>
+      <label style="flex-direction:row;align-items:center;gap:6px;">列入告知單<input type="checkbox" id="med_notice" checked style="width:auto;margin:0;"></label>
     </div>
     <button class="btn" id="medicalModalAdd">新增體檢紀錄</button>
   </div>
@@ -22192,6 +22221,7 @@ function leaveStatExportByMonth(){
 }
 
 function renderAll(){
+  try{ if(typeof renderMedExam === 'function') renderMedExam(); }catch(e){ console.error('renderMedExam', e); }
   try{ if(typeof renderKpiSource === 'function') renderKpiSource().catch(e => console.error('renderKpiSource', e)); }catch(e){ console.error('renderKpiSource', e); }
   try{ if(typeof renderTireCheck === 'function') renderTireCheck().catch(e => console.error('renderTireCheck', e)); }catch(e){ console.error('renderTireCheck', e); }
   try{ renderRefPay(); }catch(e){ console.error('renderRefPay', e); }
@@ -25782,7 +25812,8 @@ document.getElementById('medicalModalAdd').addEventListener('click', async () =>
     exam_date: date, hospital: document.getElementById('med_hospital').value.trim(),
     result: document.getElementById('med_result').value,
     next_due_date: document.getElementById('med_next').value || null,
-    notes: document.getElementById('med_notes').value.trim()
+    notes: document.getElementById('med_notes').value.trim(),
+    notice_flag: !!(document.getElementById('med_notice') || {}).checked
   });
   await saveState('medical_exam_records', STATE.medicalExamRecords, true);
   if(syncMedicalExamDate(currentMedicalEmpId)) await saveState('roster_employees', STATE.employees, true);
@@ -27842,6 +27873,175 @@ async function tchkSave(){
             if(r && Number(r.inspected) === 1) delete TCHK.edit[k]; else TCHK.edit[k] = 'done'; } });
         renderTireCheck();
       }
+    });
+  };
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _w); else _w();
+}
+
+</script>
+<script>
+// ===== 年度體檢與告知單（115/12）=====
+// 資料都在 medical_exam_records：每人每次體檢一筆。SQL_311 加了四個欄位：
+//   notice_flag 列入告知單、notice_printed_date 告知單產生日、notice_signed_date 簽收日、notice_notify_date 告知日期（有異常時）
+// 告知單照紙本「體檢/健檢報告管理告知清單」：依新竹／台中／台南分頁、每頁 10 人，有／無和告知日期留白給人手寫。
+const MX = { yr:null, region:'all', q:'', sel:new Set() };
+const MX_REGIONS = ['新竹', '台中', '台南'];
+function mxRegion(e){ const r = String((e && e.region) || ''); return MX_REGIONS.find(x => r.indexOf(x) >= 0) || (r || '其他'); }
+function mxCo(e){ const c = String((e && e.company_name) || ''); return /利福/.test(c) ? '利福' : (/順亞/.test(c) ? '順亞' : c.replace(/股份有限公司|有限公司/, '')); }
+function mxRoc(iso){ const s = String(iso || '').slice(0, 10); return s ? (Number(s.slice(0, 4)) - 1911) + '/' + s.slice(5, 7) + '/' + s.slice(8, 10) : ''; }
+// 這個人這一年度最新的一筆體檢
+function mxRec(empId){
+  const y = String(MX.yr + 1911);
+  return (STATE.medicalExamRecords || []).filter(r => String(r.employee_id) === String(empId) && String(r.exam_date || '').slice(0, 4) === y)
+    .sort((a, b) => String(b.exam_date || '').localeCompare(String(a.exam_date || '')))[0] || null;
+}
+function mxPeople(){
+  const q = MX.q.trim();
+  return (STATE.employees || []).filter(e => (MX.region === 'all' || mxRegion(e) === MX.region)
+      && (!q || [e.name, e.employee_no].some(v => String(v || '').includes(q))))
+    .sort((a, b) => MX_REGIONS.indexOf(mxRegion(a)) - MX_REGIONS.indexOf(mxRegion(b)) || String(a.employee_no || '').localeCompare(String(b.employee_no || '')));
+}
+function renderMedExam(){
+  const body = document.getElementById('mxBody'); if(!body) return;
+  if(MX.yr == null){
+    MX.yr = new Date().getFullYear() - 1911;
+    document.getElementById('mx_yr').innerHTML = [MX.yr - 1, MX.yr].map(y => `<option value="${y}"${y === MX.yr ? ' selected' : ''}>${y} 年度</option>`).join('');
+    const t = todayISO(); ['mx_date', 'mx_made', 'mx_sign_date'].forEach(id => { const el = document.getElementById(id); if(el && !el.value) el.value = t; });
+  }
+  const all = (STATE.employees || []).map(e => ({ e, r: mxRec(e.id) }));
+  const st = { done: all.filter(x => x.r).length, flag: all.filter(x => x.r && x.r.notice_flag).length,
+               todo: all.filter(x => x.r && x.r.notice_flag && !x.r.notice_printed_date).length,
+               wait: all.filter(x => x.r && x.r.notice_printed_date && !x.r.notice_signed_date) };
+  document.getElementById('mx_count').textContent = `在職 ${all.length} 人・已體檢 ${st.done}`;
+  document.getElementById('mx_sum').innerHTML = `列入告知單 <b>${st.flag}</b> 人・還沒產生 <b>${st.todo}</b> 人・已產生待簽回 <b>${st.wait.length}</b> 人`
+    + (st.wait.length ? `<span class="muted">（${st.wait.map(x => esc(x.e.name)).join('、')}）</span>` : '');
+  document.getElementById('mx_gen').textContent = `產生告知單（還沒產生的 ${st.todo} 人）`;
+  const list = mxPeople();
+  body.innerHTML = list.map(e => {
+    const r = mxRec(e.id), k = String(e.id);
+    return `<tr${MX.sel.has(k) ? ' style="background:#FFF8E6;"' : ''}>
+      <td><input type="checkbox" data-mx-sel="${k}" style="width:auto;margin:0;"${MX.sel.has(k) ? ' checked' : ''}></td>
+      <td>${esc(e.employee_no || '')}</td><td>${esc(mxCo(e))}</td><td>${esc(e.name || '')}</td><td>${esc(mxRegion(e))}</td>
+      <td>${r ? esc(mxRoc(r.exam_date)) : '<span class="muted">未登錄</span>'}</td><td class="muted">${r ? esc(r.hospital || '') : ''}</td>
+      <td>${r ? `<input type="checkbox" data-mx-flag="${esc(String(r.id))}" style="width:auto;margin:0;"${r.notice_flag ? ' checked' : ''}>` : ''}</td>
+      <td>${r && r.notice_printed_date ? esc(mxRoc(r.notice_printed_date)) : (r && r.notice_flag ? '<span class="pill amber">未產生</span>' : '')}</td>
+      <td>${r && r.notice_signed_date ? '<span class="pill green">' + esc(mxRoc(r.notice_signed_date)) + '</span>'
+          : (r && r.notice_printed_date ? '<span class="pill red">待簽回</span>' : '')}</td>
+      <td>${r && r.notice_printed_date ? `<input type="date" data-mx-notify="${esc(String(r.id))}" value="${esc(String(r.notice_notify_date || '').slice(0, 10))}" style="width:140px;padding:3px 6px;" title="勾「有」的才需要填">` : ''}</td></tr>`;
+  }).join('') || '<tr><td colspan="11" class="empty">沒有符合的人員</td></tr>';
+  const all2 = document.getElementById('mx_sel_all');
+  if(all2) all2.checked = list.length > 0 && list.every(e => MX.sel.has(String(e.id)));
+}
+async function mxSave(empIds){
+  await saveState('medical_exam_records', STATE.medicalExamRecords, true);
+  let empChanged = false;
+  (empIds || []).forEach(id => { if(typeof syncMedicalExamDate === 'function' && syncMedicalExamDate(id)) empChanged = true; });
+  if(empChanged) await saveState('roster_employees', STATE.employees, true);
+}
+// 勾選的人登錄體檢日期（同一天已經有就只更新醫院、告知單勾選）
+async function mxBatchAdd(){
+  const ids = [...MX.sel]; if(!ids.length){ alert('先在左邊勾要登錄的人。'); return; }
+  const date = document.getElementById('mx_date').value, hosp = document.getElementById('mx_hosp').value.trim();
+  const flag = document.getElementById('mx_flag').checked;
+  if(!date){ alert('請填體檢日期。'); return; }
+  if(String(date).slice(0, 4) !== String(MX.yr + 1911) && !confirm('體檢日期不是 ' + MX.yr + ' 年度，確定要登錄嗎？')) return;
+  const emps = ids.map(k => (STATE.employees || []).find(e => String(e.id) === k)).filter(Boolean);
+  if(!confirm(`把 ${emps.length} 人登錄體檢日期 ${mxRoc(date)}${hosp ? '（' + hosp + '）' : ''}，${flag ? '列入' : '不列入'}告知單？\n\n${emps.map(e => e.name).join('、')}`)) return;
+  emps.forEach(e => {
+    const same = (STATE.medicalExamRecords || []).find(r => String(r.employee_id) === String(e.id) && String(r.exam_date || '').slice(0, 10) === date);
+    if(same){ if(hosp) same.hospital = hosp; same.notice_flag = flag; return; }
+    STATE.medicalExamRecords.push({ id: nextId(STATE.medicalExamRecords), employee_id: e.id, exam_date: date, hospital: hosp || '',
+      result: null, next_due_date: null, notes: MX.yr + ' 年度體檢整批登錄', notice_flag: flag });
+  });
+  try{ await mxSave(emps.map(e => e.id)); }
+  catch(e){ alert('沒有存進雲端資料庫。\n\n錯誤訊息：' + ((e && e.message) || e) + (typeof dbErrorHint === 'function' ? dbErrorHint(e) : '')); return; }
+  MX.sel.clear(); renderAll();
+}
+function mxSheetHtml(region, rows, made){
+  const blank = '　　';
+  const tr = rows.concat(Array(10 - rows.length).fill(null)).map(x => `<tr class="mx-r">
+      <td>${x ? esc(x.e.employee_no || '') : ''}</td><td>${x ? esc(mxCo(x.e)) : ''}</td><td>${x ? esc(x.e.name || '') : ''}</td><td></td>
+      <td class="l">□有(告知日期:${blank}/${blank}/${blank})<br>□無</td><td></td></tr>`).join('');
+  return `<div class="mx-sheet">
+    <div class="mx-t">體檢/健檢報告管理告知清單</div>
+    <table><colgroup><col style="width:9%"><col style="width:12%"><col style="width:12%"><col style="width:16%"><col style="width:38%"><col style="width:13%"></colgroup>
+      <tr class="mx-h"><td colspan="4" class="l">區域：${esc(region)}</td><td colspan="2" class="l">製單日期：${esc(mxRoc(made))}</td></tr>
+      <tr class="mx-h"><th>工號</th><th>公司</th><th>姓名</th><th>簽名</th><th>應處理及注意事項</th><th>備註</th></tr>
+      ${tr}
+      <tr class="mx-f"><td colspan="4" class="l">人事：</td><td colspan="2" class="l">部門主管：</td></tr>
+    </table></div>`;
+}
+// mode 'new'＝列入告知單、還沒產生的；'sel'＝左邊勾選的（重印）
+async function mxPrint(mode){
+  const made = document.getElementById('mx_made').value || todayISO();
+  let items = (STATE.employees || []).map(e => ({ e, r: mxRec(e.id) })).filter(x => x.r);
+  items = mode === 'sel' ? items.filter(x => MX.sel.has(String(x.e.id))) : items.filter(x => x.r.notice_flag && !x.r.notice_printed_date);
+  if(!items.length){ alert(mode === 'sel' ? '勾選的人這個年度都還沒有體檢紀錄。' : '沒有「列入告知單、還沒產生」的人。'); return; }
+  const pages = [];
+  MX_REGIONS.concat([...new Set(items.map(x => mxRegion(x.e)).filter(r => MX_REGIONS.indexOf(r) < 0))]).forEach(rg => {
+    const g = items.filter(x => mxRegion(x.e) === rg).sort((a, b) => String(a.e.employee_no || '').localeCompare(String(b.e.employee_no || '')));
+    for(let i = 0; i < g.length; i += 10) pages.push(mxSheetHtml(rg, g.slice(i, i + 10), made));
+  });
+  let area = document.getElementById('mrPrintRoot');
+  if(!area){ area = document.createElement('div'); area.id = 'mrPrintRoot'; document.body.appendChild(area); }
+  area.innerHTML = `<style>@media print{ @page{ size:A4 portrait; margin:12mm 12mm 10mm 12mm; } }
+    .mx-sheet{font-family:'標楷體','DFKai-SB','BiauKai',serif;color:#000;width:186mm;page-break-after:always;}
+    .mx-sheet:last-child{page-break-after:auto;}
+    .mx-sheet .mx-t{text-align:center;font-size:24px;font-weight:700;margin:4mm 0 3mm;}
+    .mx-sheet table{width:100%!important;border-collapse:collapse!important;table-layout:fixed!important;}
+    .mx-sheet th,.mx-sheet td{border:1px solid #000!important;padding:2mm!important;font-size:16px!important;text-align:center!important;vertical-align:middle!important;
+      background:#fff!important;color:#000!important;font-family:inherit!important;font-weight:400!important;white-space:normal!important;}
+    .mx-sheet td.l{text-align:left!important;}
+    .mx-sheet tr.mx-h td,.mx-sheet tr.mx-h th{height:12mm;}
+    .mx-sheet tr.mx-r td{height:21mm;line-height:1.9;}
+    .mx-sheet tr.mx-f td{height:15mm;vertical-align:top!important;}
+  </style>` + pages.join('');
+  document.documentElement.classList.add('mr-printing');
+  const fin = () => { document.documentElement.classList.remove('mr-printing'); area.innerHTML = ''; };
+  window.addEventListener('afterprint', fin, { once:true });
+  setTimeout(() => { window.print(); setTimeout(fin, 1500); }, 150);
+  // 第一次產生的記下產生日；重印不改
+  const fresh = items.filter(x => !x.r.notice_printed_date);
+  if(fresh.length){
+    fresh.forEach(x => { x.r.notice_printed_date = made; if(!x.r.notice_flag) x.r.notice_flag = true; });
+    try{ await mxSave([]); }catch(e){ alert('告知單印出來了，但「已產生」沒有存進雲端。\n\n' + ((e && e.message) || e)); }
+    renderMedExam();
+  }
+}
+async function mxMarkSigned(){
+  const date = document.getElementById('mx_sign_date').value || todayISO();
+  const xs = [...MX.sel].map(k => mxRec(k)).filter(r => r && r.notice_printed_date);
+  if(!xs.length){ alert('先勾已經產生告知單的人。'); return; }
+  if(!confirm(`把 ${xs.length} 人標記 ${mxRoc(date)} 已簽收？`)) return;
+  xs.forEach(r => { r.notice_signed_date = date; });
+  try{ await mxSave([]); }catch(e){ alert('沒有存進雲端資料庫。\n\n' + ((e && e.message) || e)); return; }
+  MX.sel.clear(); renderMedExam();
+}
+{
+  const _w = () => {
+    const c = document.getElementById('medExamCard'); if(!c) return;
+    c.addEventListener('change', async e => {
+      const t = e.target;
+      if(t.id === 'mx_yr'){ MX.yr = Number(t.value); MX.sel.clear(); renderMedExam(); return; }
+      if(t.id === 'mx_region'){ MX.region = t.value; renderMedExam(); return; }
+      if(t.id === 'mx_sel_all'){ mxPeople().forEach(p => { if(t.checked) MX.sel.add(String(p.id)); else MX.sel.delete(String(p.id)); }); renderMedExam(); return; }
+      const s = t.getAttribute && t.getAttribute('data-mx-sel');
+      if(s){ if(t.checked) MX.sel.add(s); else MX.sel.delete(s); renderMedExam(); return; }
+      const f = t.getAttribute && (t.getAttribute('data-mx-flag') || t.getAttribute('data-mx-notify'));
+      if(f){
+        const r = (STATE.medicalExamRecords || []).find(x => String(x.id) === f); if(!r) return;
+        if(t.hasAttribute('data-mx-flag')) r.notice_flag = t.checked; else r.notice_notify_date = t.value || null;
+        try{ await mxSave([]); }catch(err){ alert('沒有存進雲端資料庫。\n\n' + ((err && err.message) || err)); }
+        renderMedExam();
+      }
+    });
+    c.addEventListener('input', e => { if(e.target.id === 'mx_q'){ MX.q = e.target.value; renderMedExam(); } });
+    c.addEventListener('click', e => {
+      const id = e.target.id;
+      if(id === 'mx_add') return mxBatchAdd();
+      if(id === 'mx_gen') return mxPrint('new');
+      if(id === 'mx_reprint') return mxPrint('sel');
+      if(id === 'mx_sign') return mxMarkSigned();
     });
   };
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _w); else _w();
