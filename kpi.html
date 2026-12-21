@@ -367,6 +367,178 @@ async function supaFetch(path, options={}){
   const t = await res.text(); return t ? JSON.parse(t) : null;
 }
 async function supaFetchAll(path){ return sgetAll(path); }
+// ===== KPI 數值來源（設備管理部；115/12）=====
+// KPI 月報的「系統帶入」和行政／運輸管理資料庫總覽最下面的「KPI 數值來源」共用這一段，
+// 兩邊算出來的數字才會一模一樣。D 是一包原始資料（欄位名稱跟資料庫一樣）：
+//   vehicles, schedules(maintenance_schedules), records(maintenance_records), mileage(vehicle_mileage_logs),
+//   docs(vehicle_documents), instruments, calib(calibration_records), leases(含 lessee_name), tireLog(tire_inspection_log)
+// 每一項回傳 { a:[應執行清單], b:[已執行清單] }，清單每一列 { k:唯一鍵, t:顯示文字, s:說明 }。
+const KSRC_ITEMS = [
+  { key:'emis',  name:'廢氣排放檢測（年度）', note:'每年一次。累計＝今年應驗台數／今年已驗台數；本月＝這個月到期或完成的。' },
+  { key:'insp',  name:'車輛法定檢驗（驗車）', note:'本月驗車到期，或本月已驗（檢驗日在本月）的車；租給建興的板架由建興驗，沒驗不算。' },
+  { key:'maint', name:'車輛保養（小保養／大保養）', note:'依里程估算：本月行駛里程跨過保養里程的車，加上本月有登錄小／大保養的車。' },
+  { key:'tire',  name:'車輛輪胎巡檢', note:'在役車輛與板架，扣掉當月勾「不列入」的；已執行＝當月勾「已巡檢」的。' },
+  { key:'instr', name:'量測儀器校驗', note:'本月校驗到期，或本月有校驗紀錄的儀器。' }
+];
+function ksD10(v){ return String(v || '').slice(0, 10); }
+function ksYm(v){ return String(v || '').slice(0, 7); }
+function ksPad(n){ return String(n).padStart(2, '0'); }
+function ksAddMonths(iso, n){
+  const d = new Date(ksD10(iso) + 'T00:00:00'); if(isNaN(d)) return '';
+  const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n);
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  d.setDate(Math.min(day, last));
+  return d.getFullYear() + '-' + ksPad(d.getMonth() + 1) + '-' + ksPad(d.getDate());
+}
+function ksRoc(iso){ const s = ksD10(iso); return s ? (Number(s.slice(0, 4)) - 1911) + '/' + s.slice(5, 7) + '/' + s.slice(8, 10) : '—'; }
+function ksVid(r){ return r == null ? null : (r.vehicle_id != null ? r.vehicle_id : r.id); }
+function ksPlate(v){ return v ? (v.plate_number || v.plate || '') : ''; }
+function ksInService(v){ return v && String(v.status || '') === '在役'; }
+function ksUniq(list){ const m = new Map(); list.forEach(x => { if(!m.has(x.k)) m.set(x.k, x); }); return [...m.values()]; }
+// yr 民國年、mo 月 → 這個月的西元年月 'YYYY-MM'
+function ksMonthKey(yr, mo){ return (Number(yr) + 1911) + '-' + ksPad(mo); }
+
+function ksCompute(D, yr, mo){
+  const ym = ksMonthKey(yr, mo), Y = String(Number(yr) + 1911);
+  const vById = new Map((D.vehicles || []).map(v => [String(ksVid(v)), v]));
+  const out = {};
+
+  // ---- 廢氣排放檢測：保養排程「廢氣檢測」，last_service_date＝最近一次檢測 ----
+  {
+    const rows = (D.schedules || []).filter(s => s.maintenance_type === '廢氣檢測' && ksInService(vById.get(String(s.vehicle_id))));
+    const a = [], b = [], ya = [], yb = [];
+    rows.forEach(s => {
+      const v = vById.get(String(s.vehicle_id)), p = ksPlate(v), last = ksD10(s.last_service_date);
+      const due = last ? ksAddMonths(last, Number(s.frequency_months) || 12) : '';
+      const doneY = last && last.slice(0, 4) === Y;
+      const it = { k: String(s.vehicle_id), t: p, s: last ? '上次 ' + ksRoc(last) + '，下次 ' + ksRoc(due) : '沒有檢測紀錄' };
+      // 今年要驗：今年驗過的、今年到期的、去年以前就到期還沒驗的、從來沒驗過的
+      if(doneY || !due || due.slice(0, 4) <= Y) ya.push(it);
+      if(doneY && ksYm(last) <= ym) yb.push(it);
+      if(ksYm(last) === ym) { a.push(it); b.push(it); }
+      else if(!doneY && due && ksYm(due) === ym) a.push(it);
+    });
+    out.emis = { a, b, ya, yb };
+  }
+
+  // ---- 車輛法定檢驗：車輛證件「驗車」，issue_date＝檢驗日、expiry_date＝下次到期 ----
+  {
+    const jx = new Set((D.leases || []).filter(l => l.status === '租賃中' && /建興/.test(String(l.lessee_name || ''))).map(l => String(l.vehicle_id)));
+    const latest = new Map();
+    (D.docs || []).filter(d => d.doc_type === '驗車').forEach(d => {
+      const k = String(d.vehicle_id), o = latest.get(k);
+      if(!o || ksD10(d.expiry_date) > ksD10(o.expiry_date)) latest.set(k, d);
+    });
+    const a = [], b = [];
+    (D.docs || []).filter(d => d.doc_type === '驗車' && ksYm(d.issue_date) === ym).forEach(d => {
+      const v = vById.get(String(d.vehicle_id)); if(!v) return;
+      const it = { k: String(d.vehicle_id), t: ksPlate(v), s: '檢驗 ' + ksRoc(d.issue_date) + '，下次 ' + ksRoc(d.expiry_date) };
+      a.push(it); b.push(it);
+    });
+    latest.forEach((d, k) => {
+      const v = vById.get(k); if(!ksInService(v)) return;
+      if(ksYm(d.expiry_date) === ym && !b.some(x => x.k === k) && !jx.has(k))
+        a.push({ k, t: ksPlate(v), s: '本月到期 ' + ksRoc(d.expiry_date) + '，還沒驗' });
+    });
+    out.insp = { a: ksUniq(a), b: ksUniq(b) };
+  }
+
+  // ---- 車輛保養：小保養／大保養排程＋每月里程 ----
+  {
+    const end = ym + '-31', start = ym + '-01';
+    const prevYm = mo === 1 ? ksMonthKey(Number(yr) - 1, 12) : ksMonthKey(yr, mo - 1);
+    // 每台車每個月底的里程（取該月以前最後一筆）；超出最後一筆的月份用近 6 個月的月均推估
+    const logs = new Map();
+    (D.mileage || []).filter(m => String(m.source || '') !== '油耗推算' && m.mileage != null && m.mileage !== '').forEach(m => {
+      const k = String(m.vehicle_id); if(!logs.has(k)) logs.set(k, []);
+      logs.get(k).push({ ym: ksYm(m.log_date), km: Number(m.mileage) });
+    });
+    logs.forEach(arr => arr.sort((x, y) => x.ym.localeCompare(y.ym)));
+    const kmAt = (k, key) => {
+      const arr = logs.get(k); if(!arr || !arr.length) return null;
+      const upto = arr.filter(x => x.ym <= key);
+      if(!upto.length) return null;
+      const lastRow = upto[upto.length - 1];
+      if(lastRow.ym === key || arr[arr.length - 1].ym > lastRow.ym) return lastRow.km;
+      const tail = arr.slice(-7), diffs = [];
+      for(let i = 1; i < tail.length; i++) diffs.push(tail[i].km - tail[i - 1].km);
+      const avg = diffs.length ? diffs.reduce((s, x) => s + x, 0) / diffs.length : 0;
+      const [y1, m1] = lastRow.ym.split('-').map(Number), [y2, m2] = key.split('-').map(Number);
+      return lastRow.km + avg * ((y2 - y1) * 12 + (m2 - m1));
+    };
+    const a = [], b = [];
+    (D.records || []).forEach(r => {
+      const desc = String(r.description || '');
+      if(ksYm(r.maintenance_date) !== ym) return;
+      if(!(r.maintenance_type === '定期保養' || /^(小保養|大保養)：/.test(desc))) return;
+      const v = vById.get(String(r.vehicle_id)); if(!v) return;
+      const it = { k: String(r.vehicle_id), t: ksPlate(v), s: ksRoc(r.maintenance_date) + ' ' + desc.slice(0, 24) };
+      a.push(it); b.push(it);
+    });
+    (D.schedules || []).filter(s => (s.maintenance_type === '小保養' || s.maintenance_type === '大保養')
+        && Number(s.frequency_km) > 0 && s.last_service_mileage != null && s.last_service_mileage !== '').forEach(s => {
+      const k = String(s.vehicle_id), v = vById.get(k);
+      if(!ksInService(v) || b.some(x => x.k === k)) return;
+      if(ksD10(s.last_service_date) >= start) return;          // 這個月以後才保養過，排程已經換成新的了
+      const due = Number(s.last_service_mileage) + Number(s.frequency_km);
+      const k0 = kmAt(k, prevYm), k1 = kmAt(k, ym);
+      if(k1 == null || k1 < due) return;
+      if(k0 != null && k0 >= due) return;                       // 上個月以前就超過了，算在那個月
+      a.push({ k, t: ksPlate(v), s: s.maintenance_type + ' 到期 ' + Math.round(due).toLocaleString() + ' km，月底約 ' + Math.round(k1).toLocaleString() + ' km，還沒保養' });
+    });
+    out.maint = { a: ksUniq(a), b: ksUniq(b) };
+  }
+
+  // ---- 輪胎巡檢：tire_inspection_log（inspected 1＝已巡檢、0＝不列入）----
+  {
+    const logs = (D.tireLog || []).filter(t => Number(t.year_roc) === Number(yr) && Number(t.month) === Number(mo));
+    const st = new Map(logs.map(t => [String(t.vehicle_id), Number(t.inspected)]));
+    const a = [], b = [];
+    (D.vehicles || []).filter(v => ksInService(v) && ksTireEligible(v)).forEach(v => {
+      const k = String(ksVid(v)), x = st.get(k);
+      if(x === 0) return;
+      const it = { k, t: ksPlate(v), s: x === 1 ? '已巡檢' : '未巡檢' };
+      a.push(it); if(x === 1) b.push(it);
+    });
+    // 已經不在役、但當月有勾已巡檢的，也算進去
+    logs.filter(t => Number(t.inspected) === 1 && !a.some(x => x.k === String(t.vehicle_id))).forEach(t => {
+      const v = vById.get(String(t.vehicle_id)); const it = { k: String(t.vehicle_id), t: ksPlate(v) || ('#' + t.vehicle_id), s: '已巡檢' };
+      a.push(it); b.push(it);
+    });
+    out.tire = { a, b };
+  }
+
+  // ---- 量測儀器校驗 ----
+  {
+    const ins = new Map((D.instruments || []).map(i => [String(i.instrument_id != null ? i.instrument_id : i.id), i]));
+    const name = i => i ? (i.asset_no || i.brand_model || ('#' + (i.instrument_id || i.id))) : '';
+    const a = [], b = [];
+    (D.calib || []).filter(c => ksYm(c.calibration_date) === ym).forEach(c => {
+      const i = ins.get(String(c.instrument_id));
+      const it = { k: String(c.instrument_id), t: name(i), s: '校驗 ' + ksRoc(c.calibration_date) + (c.result ? '（' + c.result + '）' : '') };
+      a.push(it); b.push(it);
+    });
+    ins.forEach((i, k) => {
+      if(/報廢|停用/.test(String(i.status || ''))) return;
+      if(ksYm(i.next_calibration_due) === ym && !b.some(x => x.k === k))
+        a.push({ k, t: name(i), s: '本月到期 ' + ksRoc(i.next_calibration_due) + '，還沒校驗' });
+    });
+    out.instr = { a: ksUniq(a), b: ksUniq(b) };
+  }
+  return out;
+}
+// 輪胎巡檢要列哪些車：在役的車輛與板架，公務車（小客車）不列
+function ksTireEligible(v){ return !/公務車|小客車/.test(String(v.vehicle_type || '')); }
+// 一整年到 mo 月為止的累計（廢氣是年度項目，累計用全年應驗／已驗）
+function ksCumulative(D, yr, mo){
+  const sum = {}; KSRC_ITEMS.forEach(x => { sum[x.key] = [0, 0]; });
+  for(let m = 1; m <= mo; m++){
+    const r = ksCompute(D, yr, m);
+    KSRC_ITEMS.forEach(x => { if(x.key !== 'emis'){ sum[x.key][0] += r[x.key].a.length; sum[x.key][1] += r[x.key].b.length; } });
+    if(m === mo) sum.emis = [r.emis.ya.length, r.emis.yb.length];
+  }
+  return sum;
+}
 // ===== KPI 月報（DGTT-P005-R03-01 過程監督、量測與分析評估管理表，SQL_297）=====
 // 三張表：kpi_depts 部門、kpi_items 各部門的項目、kpi_values 每月的數字（month=0＝Excel 匯入的前期累計，extra.through＝累計到幾月）。
 // 類型：r 比率（la 應／lb 已，績效＝已÷應）　od 完成／逾期（完成÷(完成＋逾期)）　sub 多個子項比率加總
@@ -423,7 +595,11 @@ function kpiCalc(it){
   const on = kpiActive(it), cur = kpiCur(it), pr = kpiPrior(it), t = it.type;
   const goal = it.goal != null && it.goal !== '' ? Number(it.goal) : 1, lim = kpiNum(it.limit_n), u = it.unit || '';
   if(t === 'r' || t === 'od' || t === 'loss'){
-    const c = on ? [kpiNum(cur.a), kpiNum(cur.b)] : [0, 0], cum = [pr.a + c[0], pr.b + c[1]];
+    const c = on ? [kpiNum(cur.a), kpiNum(cur.b)] : [0, 0];
+    let cum = [pr.a + c[0], pr.b + c[1]];
+    // 廢氣排放檢測是年度項目：系統帶入時存了全年應驗／已驗（extra.ya／yb），累計直接用它
+    const cx = cur.extra || {};
+    if(it.sys_key === 'emis' && cx.ya != null) cum = [kpiNum(cx.ya), kpiNum(cx.yb)];
     const rate = x => t === 'od' ? ((x[0] + x[1]) ? x[0] / (x[0] + x[1]) : null) : (x[0] ? x[1] / x[0] : null);
     const ok = v => v == null ? null : (t === 'loss' ? v * 100 <= lim + 1e-9 : v >= goal - 1e-9);
     const txt = x => `${it.la || '應執行'}：${kpiFmt(x[0])}${u}\n${it.lb || '已執行'}：${kpiFmt(x[1])}${u}`;
@@ -684,8 +860,25 @@ async function kpiSysFill(){
       catch(e){ prevYearDec = []; }
     }
   }
+  // 設備管理部那幾項（廢氣、驗車、保養、輪胎巡檢、儀器）：跟行政／運輸管理資料庫總覽最下面的「KPI 數值來源」同一套算法
+  const KS_KEYS = ['emis','insp','maint','tire','instr'];
+  let ks = null;
+  if(kpiDeptItems(d.dept_id).some(it => KS_KEYS.indexOf(it.sys_key) >= 0)){
+    try{ ks = { r: ksCompute(await kpiSrcLoad(), KPI.yr, KPI.mo) }; }
+    catch(e){ alert('車輛、保養、儀器資料讀取失敗，設備管理部那幾項沒有帶入。\n\n' + ((e && e.message) || e)); }
+  }
   kpiDeptItems(d.dept_id).forEach(it => {
     if(!it.sys_key || !kpiActive(it)) return;
+    if(KS_KEYS.indexOf(it.sys_key) >= 0){
+      if(!ks) return;
+      const e = KPI.edit[it.item_id] = JSON.parse(JSON.stringify(kpiCur(it)));
+      const r = ks.r[it.sys_key];
+      e.a = r.a.length; e.b = r.b.length; e.extra = e.extra || {}; e.extra.src = '系統帶入';
+      if(it.sys_key === 'emis'){ e.extra.ya = r.ya.length; e.extra.yb = r.yb.length; }
+      msg.push(it.item.replace(/\n/g, '') + '（' + (KSRC_ITEMS.find(x => x.key === it.sys_key) || {}).name + '）：應執行 ' + e.a + '、已執行 ' + e.b
+        + (it.sys_key === 'emis' ? '；全年應驗 ' + e.extra.ya + '、已驗 ' + e.extra.yb : ''));
+      return;
+    }
     const e = KPI.edit[it.item_id] = JSON.parse(JSON.stringify(kpiCur(it)));
     if(it.sys_key === 'cost'){
       const wm = (y, m) => (STATE.workHourMonthly || []).find(r => Number(r.year_roc) === y && Number(r.month) === m && !r.is_cumulative);
@@ -705,7 +898,9 @@ async function kpiSysFill(){
     }
   });
   kpiRender();
-  alert(msg.length ? '已帶入（還沒存檔）：\n\n' + msg.join('\n') : '這個部門這個月沒有可以系統帶入的項目。');
+  alert(msg.length ? '已帶入（還沒存檔）：\n\n' + msg.join('\n')
+      + (ks ? '\n\n每一項是哪幾台車，請看行政管理資料庫或運輸管理資料庫「總覽」最下面的 KPI 數值來源。' : '')
+    : '這個部門這個月沒有可以系統帶入的項目。');
 }
 async function kpiSaveDept(){
   const d = KPI.depts.find(x => x.dept_id === KPI.dept); if(!d) return;
@@ -863,6 +1058,29 @@ async function kpiSubmitAll(){
   for(const d of list){ try{ const ok = await kpiSubmitDept(d.dept_id, false); if(ok === false) bad.push(d.name + '：有沒存的數字'); }catch(e){ bad.push(d.name + '：' + e.message); } }
   await signLoad(); kpiRender();
   alert(bad.length ? '送出完成，但這幾個沒送成功：\n' + bad.join('\n') : '全部送出了。');
+}
+
+// 系統帶入用的原始資料（設備管理部）：只抓一次，換年份才重抓
+async function kpiSrcLoad(){
+  if(KPI.srcD && KPI.srcD.yr === KPI.yr) return KPI.srcD.D;
+  const from = (KPI.yr + 1911 - 1) + '-01-01';
+  const [vehicles, schedules, records, mileage, docs, instruments, calib, leases, lessees, tireLog] = await Promise.all([
+    sgetAll('vehicles?select=vehicle_id,plate_number,vehicle_category,vehicle_type,status&order=vehicle_id.asc'),
+    sgetAll('maintenance_schedules?select=*&order=schedule_id.asc'),
+    sgetAll('maintenance_records?select=record_id,vehicle_id,maintenance_type,maintenance_date,description,mileage_at_service&maintenance_date=gte.' + from + '&order=record_id.asc'),
+    sgetAll('vehicle_mileage_logs?select=vehicle_id,log_date,mileage,source&log_date=gte.' + from + '&order=log_id.asc'),
+    sgetAll('vehicle_documents?select=vehicle_id,doc_type,issue_date,expiry_date&doc_type=eq.' + encodeURIComponent('驗車') + '&order=doc_id.asc'),
+    sgetAll('instruments?select=*&order=instrument_id.asc'),
+    sgetAll('calibration_records?select=*&order=record_id.asc'),
+    sgetAll('trailer_leases?select=vehicle_id,lessee_id,status&order=lease_id.asc'),
+    sgetAll('lessees?select=lessee_id,lessee_name&order=lessee_id.asc'),
+    sgetAll('tire_inspection_log?select=*&year_roc=eq.' + KPI.yr + '&order=log_id.asc')
+  ]);
+  const ln = new Map((lessees || []).map(l => [String(l.lessee_id), l.lessee_name]));
+  (leases || []).forEach(l => { l.lessee_name = ln.get(String(l.lessee_id)) || ''; });
+  const D = { vehicles, schedules, records, mileage, docs, instruments, calib, leases, tireLog };
+  KPI.srcD = { yr: KPI.yr, D };
+  return D;
 }
 // ===== 管理方案執行進度管制表（SQL_298）=====
 // mp_plans 方案／mp_actions 行動內容（plan_months 計畫月份）／mp_months 每月結果（status ○X、value 本月數值、checker、done＝已實施的 action_id）
