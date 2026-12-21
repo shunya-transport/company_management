@@ -119,6 +119,21 @@
   .mp-sheet .mp-lg-do{ display:inline-block; width:60px; border-bottom:4px solid #000; vertical-align:middle; }
   .mp-sheet tr.mp-sig td{ height:18mm; }
   @media print{ .mp-sheet{ page-break-after:always; width:auto; } .mp-sheet:last-child{ page-break-after:auto; } }
+  /* ===== 年度管理方案評估表（SQL_312）A4 直式 ===== */
+  .mpe-sheet{ background:#fff; width:190mm; color:#000; font-family:'標楷體','DFKai-SB','BiauKai',serif; box-sizing:border-box; }
+  .mpe-sheet .mpe-head{ position:relative; height:42px; }
+  .mpe-sheet .mpe-head img{ position:absolute; left:0; top:0; height:34px; }
+  .mpe-sheet .mpe-head .ttl{ text-align:center; font-size:22px; font-weight:700; line-height:42px; }
+  .mpe-sheet .mpe-no{ text-align:right; font-size:14px; margin:2px 0 4px; }
+  .mpe-sheet table{ width:100%!important; border-collapse:collapse!important; table-layout:fixed!important; font-size:13.5px!important; }
+  .mpe-sheet th, .mpe-sheet td{ border:1px solid #000!important; padding:4px 5px!important; text-align:center!important; vertical-align:middle!important;
+    white-space:pre-line!important; word-break:break-all; background:#fff!important; color:#000!important; font-family:inherit!important; font-weight:400!important; line-height:1.45; }
+  .mpe-sheet td.l{ text-align:left!important; }
+  .mpe-sheet tr.mpe-r td{ height:11mm; }
+  .mpe-sheet tr.mpe-an td{ height:26mm; vertical-align:top!important; }
+  .mpe-sheet tr.mpe-sig td{ height:24mm; }
+  .mpe-sheet .mpe-foot{ text-align:right; font-size:11.5px; margin-top:3px; }
+  @media print{ .mpe-sheet{ page-break-after:always; width:auto; } .mpe-sheet:last-child{ page-break-after:auto; } }
 </style>
 </head>
 <body>
@@ -360,6 +375,21 @@ const SHEET_CSS = `  /* ===== KPI 月報（SQL_297）===== */
   .mp-sheet .mp-lg-do{ display:inline-block; width:60px; border-bottom:4px solid #000; vertical-align:middle; }
   .mp-sheet tr.mp-sig td{ height:18mm; }
   @media print{ .mp-sheet{ page-break-after:always; width:auto; } .mp-sheet:last-child{ page-break-after:auto; } }
+  /* ===== 年度管理方案評估表（SQL_312）A4 直式 ===== */
+  .mpe-sheet{ background:#fff; width:190mm; color:#000; font-family:'標楷體','DFKai-SB','BiauKai',serif; box-sizing:border-box; }
+  .mpe-sheet .mpe-head{ position:relative; height:42px; }
+  .mpe-sheet .mpe-head img{ position:absolute; left:0; top:0; height:34px; }
+  .mpe-sheet .mpe-head .ttl{ text-align:center; font-size:22px; font-weight:700; line-height:42px; }
+  .mpe-sheet .mpe-no{ text-align:right; font-size:14px; margin:2px 0 4px; }
+  .mpe-sheet table{ width:100%!important; border-collapse:collapse!important; table-layout:fixed!important; font-size:13.5px!important; }
+  .mpe-sheet th, .mpe-sheet td{ border:1px solid #000!important; padding:4px 5px!important; text-align:center!important; vertical-align:middle!important;
+    white-space:pre-line!important; word-break:break-all; background:#fff!important; color:#000!important; font-family:inherit!important; font-weight:400!important; line-height:1.45; }
+  .mpe-sheet td.l{ text-align:left!important; }
+  .mpe-sheet tr.mpe-r td{ height:11mm; }
+  .mpe-sheet tr.mpe-an td{ height:26mm; vertical-align:top!important; }
+  .mpe-sheet tr.mpe-sig td{ height:24mm; }
+  .mpe-sheet .mpe-foot{ text-align:right; font-size:11.5px; margin-top:3px; }
+  @media print{ .mpe-sheet{ page-break-after:always; width:auto; } .mpe-sheet:last-child{ page-break-after:auto; } }
 `;
 async function supaFetch(path, options={}){
   const res = await authFetch(`${SUPABASE_URL}/rest/v1/${path}`, options);
@@ -814,11 +844,12 @@ function kpiRenderNg(){
 // 列印時每一張表都剛好佔一頁 A4 橫式（可印範圍 281 × 194mm，留 2mm 保險）。
 // 太短：把項目列平均拉高到填滿一頁；太長：整張等比例縮小塞進一頁。
 // 用使用者自己電腦的字型量，所以不管有沒有標楷體都準。
-function sheetFitA4(area, stretchSel){
-  const MM = 96 / 25.4, W = 281, H = 192, lim = H * MM;
+function sheetFitA4(area, stretchSel, W0, H0){
+  // 預設 A4 橫式；管理方案評估表是 A4 直式，傳 190×275 進來
+  const MM = 96 / 25.4, W = W0 || 281, H = H0 || 192, lim = H * MM;
   const keep = area.style.cssText;
   area.style.cssText = 'display:block;position:absolute;left:-30000px;top:0;';
-  [...area.querySelectorAll('.kpi-sheet, .mp-sheet')].forEach(s => {
+  [...area.querySelectorAll('.kpi-sheet, .mp-sheet, .mpe-sheet')].forEach(s => {
     s.style.zoom = ''; s.style.height = ''; s.style.width = W + 'mm';
     const hgt = () => s.getBoundingClientRect().height;
     let h = hgt(), z = 1;
@@ -1164,10 +1195,11 @@ function mpRenderMain(){
   const p = MP.plans.find(x => x.plan_id === MP.plan);
   if(!p){ box.innerHTML = '<div class="muted">這個年度還沒有管理方案，按左邊「新增方案」。</div>'; return; }
   const tabs = `<div class="toolbar" style="gap:6px;margin:0 0 6px;">
-      ${[['fill','填本月'],['edit','編輯方案']].map(x => `<button class="btn${MP.mode === x[0] ? '' : ' ghost'}" data-mp-mode="${x[0]}" style="padding:6px 12px;">${x[1]}</button>`).join('')}
+      ${[['fill','填本月'],['edit','編輯方案'],['eval','年度評估表']].map(x => `<button class="btn${MP.mode === x[0] ? '' : ' ghost'}" data-mp-mode="${x[0]}" style="padding:6px 12px;">${x[1]}</button>`).join('')}
       <span style="flex:1"></span>
-      ${MP.mode === 'fill' ? '<button class="btn" id="mp_save">儲存本月</button>' : '<button class="btn" id="mp_save_plan">儲存方案</button>'}</div>`;
+      ${MP.mode === 'fill' ? '<button class="btn" id="mp_save">儲存本月</button>' : MP.mode === 'edit' ? '<button class="btn" id="mp_save_plan">儲存方案</button>' : ''}</div>`;
   if(MP.mode === 'edit'){ box.innerHTML = tabs + mpEditHtml(p); return; }
+  if(MP.mode === 'eval'){ box.innerHTML = tabs + mpeHtml(p); return; }
   const c = mpCur(p), acts = mpActs(p.plan_id), cum = mpCum(p, MP.mo);
   const locked = typeof signLocked === 'function' && signLocked(signDoc('mp', p.plan_id, MP.yr, MP.mo));
   box.innerHTML = (locked ? tabs.replace('<button class="btn" id="mp_save">儲存本月</button>', '') : tabs)
@@ -1313,7 +1345,7 @@ async function mpAddPlan(){
       if(t.id === 'mp_yr' || t.id === 'mp_mo'){
         if(MP.edit && !confirm('本月改過還沒存，換月份會丟掉。確定要換嗎？')){ mpRender(); return; }
         MP.edit = null;
-        if(t.id === 'mp_yr'){ MP.yr = Number(t.value); kpiClampYm(MP); MP.loaded = false; MP.pe = null; mpLoad(true); } else { MP.mo = Number(t.value); kpiClampYm(MP); mpRender(); }
+        if(t.id === 'mp_yr'){ MP.yr = Number(t.value); MP.ee = null; kpiClampYm(MP); MP.loaded = false; MP.pe = null; mpLoad(true); } else { MP.mo = Number(t.value); kpiClampYm(MP); mpRender(); }
         return;
       }
       const p = MP.plans.find(x => x.plan_id === MP.plan);
@@ -1340,8 +1372,10 @@ async function mpAddPlan(){
     card.addEventListener('input', e => { const f = e.target.getAttribute('data-mp-f'); if(f === 'value' || f === 'checker') e.target.dispatchEvent(new Event('change', { bubbles:true })); });
     card.addEventListener('click', e => {
       const t = e.target, pl = t.closest && t.closest('[data-mp-plan]');
-      if(pl){ if(MP.edit && !confirm('這個方案本月改過還沒存，切換會丟掉。確定嗎？')) return; MP.edit = null; MP.pe = null; MP.plan = Number(pl.getAttribute('data-mp-plan')); mpRender(); return; }
-      const md = t.getAttribute && t.getAttribute('data-mp-mode'); if(md){ MP.mode = md; MP.pe = null; mpRender(); return; }
+      if(pl){ if(MP.edit && !confirm('這個方案本月改過還沒存，切換會丟掉。確定嗎？')) return;
+        if(MP.ee && MP.ee.dirty && !confirm('評估表改過還沒存，切換會丟掉。確定嗎？')) return; MP.ee = null; MP.edit = null; MP.pe = null; MP.plan = Number(pl.getAttribute('data-mp-plan')); mpRender(); return; }
+      const md = t.getAttribute && t.getAttribute('data-mp-mode');
+      if(md){ if(MP.ee && MP.ee.dirty && md !== 'eval' && !confirm('評估表改過還沒存，切換會丟掉。確定嗎？')) return; if(md !== 'eval') MP.ee = null; MP.mode = md; MP.pe = null; mpRender(); return; }
       if(t.id === 'mp_save') return mpSaveMonth();
       if(t.id === 'mp_save_plan') return mpSavePlan();
       if(t.id === 'mp_add_plan') return mpAddPlan();
@@ -1381,6 +1415,136 @@ async function mpSubmitAll(){
   for(const p of list){ try{ const ok = await mpSubmitPlan(p.plan_id, false); if(ok === false) bad.push(p.code + '：有沒存的內容'); }catch(e){ bad.push(p.code + '：' + e.message); } }
   await signLoad(); mpRender();
   alert(bad.length ? '送出完成，但這幾個沒送成功：\n' + bad.join('\n') : '全部送出了。');
+}
+
+// ===== 年度管理方案評估表（DGTT-P003-R01-01，SQL_312）=====
+// 跟進度管制表共用同一筆方案：編號、政策、目標、部門、方案名稱、作業內容兩張表一起用（在「編輯方案」改）。
+// 評估表自己的欄位：標的、提案人、制訂日期、現況分析、三組勾選；每項作業的預估完成期限、經費、評估指標、負責單位、協辦部門。
+const MPE_BEN = ['符合環安衛法規', '加強認知或訓練', '減輕環境之衝擊', '預防或降低安全衛生風險', '增進內、外部溝通', '其他'];
+const MPE_TEC = ['執行方法可行', '人力配置可行', '效益可行', '時程規劃可行', '其他'];
+const MPE_CLO = ['結案', '對未達成預期狀況提出目標管理方案繼續改善', '其它'];
+const MPE_PF = ['eval_target', 'eval_proposer', 'eval_made_date', 'eval_analysis', 'eval_benefit', 'eval_benefit_other', 'eval_tech', 'eval_tech_other', 'eval_close', 'eval_close_other', 'eval_close_level'];
+const MPE_AF = ['eval_period', 'eval_budget', 'eval_indicator', 'eval_unit', 'eval_assist'];
+function mpeArr(v){ if(Array.isArray(v)) return v; if(typeof v === 'string' && v.startsWith('{')) return v.slice(1, -1).split(',').map(s => s.replace(/^"|"$/g, '')).filter(Boolean); return []; }
+// 編輯中的暫存（MP.ee）：沒改過就直接讀資料庫的值
+function mpeBuf(p){
+  if(!MP.ee || MP.ee.plan_id !== p.plan_id){
+    const plan = {}; MPE_PF.forEach(k => { plan[k] = /benefit$|tech$|close$/.test(k) ? mpeArr(p[k]).slice() : (p[k] == null ? '' : String(p[k])); });
+    plan.eval_made_date = plan.eval_made_date ? plan.eval_made_date.slice(0, 10) : '';
+    const acts = {}; mpActs(p.plan_id).forEach(a => { acts[a.action_id] = {}; MPE_AF.forEach(k => { acts[a.action_id][k] = a[k] == null ? '' : String(a[k]); }); });
+    MP.ee = { plan_id: p.plan_id, plan, acts, dirty:false };
+  }
+  return MP.ee;
+}
+function mpeHtml(p){
+  const b = mpeBuf(p), x = b.plan;
+  const inp = (k, w, ph) => `<input data-mpe-p="${k}" value="${esc(x[k] || '')}" style="width:${w}px;"${ph ? ` placeholder="${ph}"` : ''}>`;
+  const chk = (k, opts) => opts.map(o => `<label style="display:inline-flex;align-items:center;gap:4px;font-weight:400;margin-right:10px;"><input type="checkbox" data-mpe-c="${k}|${esc(o)}" style="width:auto;margin:0;"${x[k].indexOf(o) >= 0 ? ' checked' : ''}>${esc(o)}</label>`).join('');
+  const acts = mpActs(p.plan_id);
+  return `<div class="muted" style="margin-bottom:8px;line-height:1.7;"><b style="color:var(--text-1,#1F2A37);">${esc(p.code)}　${esc(p.dept || '')}　${esc(p.program || '')}</b>
+      <br>政策：${esc(p.policy || '')}<br>目標：${esc(String(p.goal || '').replace(/\n/g, '　'))}
+      <br><span style="font-size:12px;">編號、政策、目標、部門、方案名稱和作業內容跟進度管制表共用，要改請到「編輯方案」。</span></div>
+    <div class="kpi-fld" style="margin-bottom:8px;"><label>標的${inp('eval_target', 200)}</label><label>提案人${inp('eval_proposer', 100)}</label>
+      <label>制訂日期<input type="date" data-mpe-p="eval_made_date" value="${esc(x.eval_made_date || '')}"></label></div>
+    <div class="kpi-fld" style="margin-bottom:8px;"><label style="flex:1;">現況分析<textarea data-mpe-p="eval_analysis" rows="4" style="width:100%;min-width:300px;">${esc(x.eval_analysis || '')}</textarea></label></div>
+    <div class="table-scroll"><table class="kpi-inp"><thead><tr><th>作業內容</th><th>預估完成期限</th><th>所需經費</th><th>評估指標</th><th>執行負責單位/人</th><th>協辦部門</th></tr></thead><tbody>
+      ${acts.map(a => { const v = b.acts[a.action_id] || {}; const ai = (k, w, ph) => `<input data-mpe-a="${a.action_id}|${k}" value="${esc(v[k] || '')}" style="width:${w}px;"${ph ? ` placeholder="${ph}"` : ''}>`;
+        return `<tr><td style="min-width:180px;">${esc(a.content || '')}</td><td>${ai('eval_period', 150, '116年1月~116年12月')}</td><td>${ai('eval_budget', 70)}</td>
+          <td>${ai('eval_indicator', 150)}</td><td>${ai('eval_unit', 100)}</td><td>${ai('eval_assist', 100)}</td></tr>`; }).join('')
+        || '<tr><td colspan="6" class="empty">還沒有作業內容，到「編輯方案」新增</td></tr>'}
+    </tbody></table></div>
+    <div style="margin-top:10px;line-height:2;"><b>預期效益</b>　${chk('eval_benefit', MPE_BEN)}${inp('eval_benefit_other', 160, '其他：說明')}</div>
+    <div style="line-height:2;"><b>技術/成本評估</b>　${chk('eval_tech', MPE_TEC)}${inp('eval_tech_other', 160, '其他：說明')}</div>
+    <div style="line-height:2;"><b>結案評估</b>　${chk('eval_close', MPE_CLO)}${inp('eval_close_other', 140, '其它：說明')}
+      <label style="display:inline-flex;align-items:center;gap:4px;font-weight:400;">改善後風險降至${inp('eval_close_level', 70)}等級</label></div>
+    <div class="toolbar" style="margin-top:10px;gap:8px;"><button class="btn" id="mpe_save">儲存評估表</button>
+      <button class="btn ghost" id="mpe_print_one">列印這張評估表</button><button class="btn ghost" id="mpe_print_all">列印全部評估表</button>
+      <span class="muted" id="mpe_msg">${b.dirty ? '有改過還沒存' : ''}</span></div>`;
+}
+async function mpeSave(){
+  const p = MP.plans.find(x => x.plan_id === MP.plan); if(!p || !MP.ee) return;
+  const b = MP.ee;
+  try{
+    const body = {};
+    MPE_PF.forEach(k => {
+      const nv = Array.isArray(b.plan[k]) ? b.plan[k] : (b.plan[k] === '' ? null : b.plan[k]);
+      const ov = Array.isArray(nv) ? mpeArr(p[k]) : (p[k] == null || p[k] === '' ? null : String(p[k]).slice(0, k === 'eval_made_date' ? 10 : undefined));
+      if(JSON.stringify(nv) !== JSON.stringify(ov)) body[k] = nv;
+    });
+    if(Object.keys(body).length){ await supaFetch('mp_plans?plan_id=eq.' + p.plan_id, { method:'PATCH', body: JSON.stringify(body) }); Object.assign(p, body); }
+    for(const a of mpActs(p.plan_id)){
+      const v = b.acts[a.action_id]; if(!v) continue;
+      const ab = {}; MPE_AF.forEach(k => { const nv = v[k] === '' ? null : v[k]; if((a[k] == null ? null : String(a[k])) !== nv) ab[k] = nv; });
+      if(Object.keys(ab).length){ await supaFetch('mp_actions?action_id=eq.' + a.action_id, { method:'PATCH', body: JSON.stringify(ab) }); Object.assign(a, ab); }
+    }
+    MP.ee = null; mpRenderMain(); alert('評估表已儲存。');
+  }catch(e){ alert('沒有存進去：' + e.message + (/eval_/.test(e.message) ? '\n\n請先在 Supabase 執行 SQL_312。' : '')); }
+}
+function mpeRoc(iso){ const s = String(iso || '').slice(0, 10); return s ? (Number(s.slice(0, 4)) - 1911) + '.' + s.slice(5, 7) + '.' + s.slice(8, 10) : ''; }
+function mpeBoxes(sel, opts, other, otherLabel){
+  sel = mpeArr(sel);
+  return opts.map(o => (sel.indexOf(o) >= 0 ? '■' : '□') + esc(o) + ((o === '其他' || o === '其它') && other ? '：' + esc(other) : '')).join(' ');
+}
+function mpeSheetHtml(p){
+  const acts = mpActs(p.plan_id), slots = Math.max(7, acts.length);
+  const ar = Array.from({length:slots}, (_, i) => { const a = acts[i];
+    return `<tr class="mpe-r"><td>${a ? esc(a.content || '') : ''}</td><td>${a ? esc(a.eval_period || '') : '年　月～　年　月'}</td><td>${a ? esc(a.eval_budget || '') : ''}</td>
+      <td>${a ? esc(a.eval_indicator || '') : ''}</td><td>${a ? esc(a.eval_unit || '') : ''}</td><td>${a ? esc(a.eval_assist || '') : ''}</td></tr>`; }).join('');
+  const tec = mpeBoxes(p.eval_tech, MPE_TEC.slice(0, 3), '') + '<br>' + mpeBoxes(p.eval_tech, MPE_TEC.slice(3), p.eval_tech_other || '______________________');
+  const clo = mpeBoxes(p.eval_close, MPE_CLO.slice(0, 2), '') + '<br>' + mpeBoxes(p.eval_close, MPE_CLO.slice(2), p.eval_close_other)
+    + '<br>說明：改善後風險降至' + (p.eval_close_level ? '<u>　' + esc(p.eval_close_level) + '　</u>' : '______') + '等級';
+  return `<div class="mpe-sheet">
+    <div class="mpe-head"><img src="${SLIP_LOGO}" alt="DGTT"><div class="ttl"><u>${MP.yr}</u> 年度管理方案評估表</div></div>
+    <div class="mpe-no">編號：${esc(p.code || '')}</div>
+    <table><colgroup><col style="width:19%"><col style="width:17%"><col style="width:9%"><col style="width:18%"><col style="width:17%"><col style="width:20%"></colgroup>
+      <tr><th>政　　策</th><td colspan="5" class="l">${esc(p.policy || '')}</td></tr>
+      <tr><th>目　　標</th><td colspan="2" class="l">${esc(p.goal || '')}</td><th>標　　的</th><td colspan="2" class="l">${esc(p.eval_target || '')}</td></tr>
+      <tr><th>提案部門</th><td colspan="2" class="l">${esc(p.dept || '')}</td><th>提 案 人</th><td colspan="2" class="l">${esc(p.eval_proposer || '')}</td></tr>
+      <tr><th>管理方案</th><td colspan="2" class="l">${esc(p.program || '')}</td><th>制訂日期</th><td colspan="2" class="l">${esc(mpeRoc(p.eval_made_date))}</td></tr>
+      <tr class="mpe-an"><th>現況分析</th><td colspan="5" class="l">${esc(p.eval_analysis || '')}</td></tr>
+      <tr><th>作業內容</th><th>預估完成期限</th><th>所需<br>經費</th><th>評估指標</th><th>執行負責<br>單位/人</th><th>協辦部門</th></tr>
+      ${ar}
+      <tr><th>預期效益</th><td colspan="5" class="l">${mpeBoxes(p.eval_benefit, MPE_BEN, p.eval_benefit_other)}</td></tr>
+      <tr><th>技術/成本評估</th><td colspan="5" class="l">${tec}</td></tr>
+      <tr><th>結案評估</th><td colspan="5" class="l">${clo}</td></tr>
+      <tr><th colspan="6" style="letter-spacing:12px;">簽核</th></tr>
+      <tr><th colspan="3">總經理</th><th colspan="3">部門主管</th></tr>
+      <tr class="mpe-sig"><td colspan="3"></td><td colspan="3"></td></tr>
+    </table>
+    <div class="mpe-foot">表單編號：DGTT-P003-R01-01</div></div>`;
+}
+function mpePrint(plans){
+  plans = plans.filter(Boolean); if(!plans.length) return;
+  if(MP.ee && MP.ee.dirty && !confirm('評估表改過還沒存，印出來是存檔前的內容。仍要列印嗎？')) return;
+  let area = document.getElementById('mrPrintRoot');
+  if(!area){ area = document.createElement('div'); area.id = 'mrPrintRoot'; document.body.appendChild(area); }
+  area.innerHTML = '<style>@media print{ @page{ size:A4 portrait; margin:10mm; } }</style>' + plans.map(mpeSheetHtml).join('');
+  sheetFitA4(area, 'tr.mpe-r', 190, 275);
+  document.documentElement.classList.add('mr-printing');
+  const fin = () => { document.documentElement.classList.remove('mr-printing'); area.innerHTML = ''; };
+  window.addEventListener('afterprint', fin, { once:true });
+  setTimeout(() => { window.print(); setTimeout(fin, 1500); }, 150);
+}
+{
+  const card = document.getElementById('mpCard');
+  if(card){
+    card.addEventListener('change', e => {
+      const t = e.target; if(!MP.ee) return;
+      const pk = t.getAttribute && t.getAttribute('data-mpe-p'), ak = t.getAttribute && t.getAttribute('data-mpe-a'), ck = t.getAttribute && t.getAttribute('data-mpe-c');
+      if(pk) MP.ee.plan[pk] = t.value;
+      else if(ak){ const [id, k] = ak.split('|'); (MP.ee.acts[id] = MP.ee.acts[id] || {})[k] = t.value; }
+      else if(ck){ const [k, o] = ck.split('|'); MP.ee.plan[k] = MP.ee.plan[k].filter(x => x !== o); if(t.checked) MP.ee.plan[k].push(o); }
+      else return;
+      MP.ee.dirty = true; const m = document.getElementById('mpe_msg'); if(m) m.textContent = '有改過還沒存';
+    });
+    card.addEventListener('input', e => { const t = e.target; if(t.getAttribute && (t.getAttribute('data-mpe-p') || t.getAttribute('data-mpe-a'))) t.dispatchEvent(new Event('change', { bubbles:true })); });
+    card.addEventListener('click', e => {
+      const t = e.target;
+      if(t.id === 'mpe_save') return mpeSave();
+      if(t.id === 'mpe_print_one') return mpePrint([MP.plans.find(p => p.plan_id === MP.plan)]);
+      if(t.id === 'mpe_print_all') return mpePrint(MP.plans.slice());
+    });
+  }
 }
 // ===== 線上簽核（SQL_300）=====
 // KPI 月報：部門主管 → 品質管理部 → 總經理；管理方案：提案人 → 提案部門主管 → 總經理
