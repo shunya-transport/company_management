@@ -1249,7 +1249,7 @@ function mpSheetHtml(p, opts){
   const W = [16, 10, 6].concat(Array(12).fill(4.9)).concat([9.2]);
   const mcell = (a, m, kind) => {
     let on = false;
-    if(a){ if(kind === 'plan') on = mpArr(a.plan_months).indexOf(m) >= 0;
+    if(a){ if(kind === 'plan') on = m <= MP.mo && mpArr(a.plan_months).indexOf(m) >= 0;   // 計畫虛線也只印到選的月份（115/12 使用者要求，跟紙本一致）
            else { const v = m <= MP.mo ? mpVal(p, m) : null;
              // 審核過（達成狀態 ○）的月份，有排計畫的行動一律是實線（115/12 使用者要求，跟紙本一樣）
              on = !!(v && (v.done.indexOf(a.action_id) >= 0 || (v.status === '○' && mpArr(a.plan_months).indexOf(m) >= 0))); } }
