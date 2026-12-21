@@ -422,6 +422,8 @@
 #docExpiryModal #docExpiryModalAdd{
   display: none !important;
 }
+  /* 輪胎作業單登錄窗口已拿掉，歷史裡的「修改」沒地方填，一起藏起來 */
+  [data-ts-edit]{ display:none !important; }
 </style>
 </head>
 <body>
@@ -936,8 +938,9 @@
 
     <div class="card">
       <h2>車輛證件效期<span class="count-badge" id="vd_count"></span></h2>
-      <div class="muted" style="margin-bottom:10px;">驗車、行車記錄器、自主管理標章、保稅車檢驗都在這裡登錄與查詢（行照不另外管，到期時跟最後一次驗車一起換；強制險請看「車輛管理 → 保險」）。<b>同一台車同一種證件只留一筆</b>——換新證直接選同一台車同一類別再存一次就會覆蓋掉舊的到期日，不會兩個日期互相打架。驗車會自動加一個月寬限期。<br>滅火器與濾毒罐不在這裡，因為同一台車可能有好幾支，請用上面「車輛清單」那兩顆按鈕分別管理。</div>
-      <div class="form-grid">
+      <div class="muted" style="margin-bottom:10px;">驗車、行車記錄器、自主管理標章、保稅車檢驗的到期查詢。要新增或更新請到「運輸行政管理資料庫」登錄。</div>
+      <div class="muted" style="display:none;">驗車、行車記錄器、自主管理標章、保稅車檢驗都在這裡登錄與查詢（行照不另外管，到期時跟最後一次驗車一起換；強制險請看「車輛管理 → 保險」）。<b>同一台車同一種證件只留一筆</b>——換新證直接選同一台車同一類別再存一次就會覆蓋掉舊的到期日，不會兩個日期互相打架。驗車會自動加一個月寬限期。<br>滅火器與濾毒罐不在這裡，因為同一台車可能有好幾支，請用上面「車輛清單」那兩顆按鈕分別管理。</div>
+      <div class="form-grid" style="display:none;">
         <label>車號
           <select id="vd_plate"></select>
         </label>
@@ -953,7 +956,7 @@
         <label>發證/檢驗日期（選填）<input id="vd_issue" type="date"></label>
         <label>到期日<input id="vd_expiry" type="date"></label>
       </div>
-      <button class="btn" id="vd_add">存入證件效期</button>
+      <button class="btn" id="vd_add" style="display:none;">存入證件效期</button>
       <div class="toolbar" style="margin-top:14px;">
         <input id="vd_search" placeholder="搜尋車號">
         <select id="vd_type_filter">
@@ -1731,7 +1734,8 @@
     </div>
 
 
-<div class="card">
+<!-- 115/12 使用者要求：運輸管理資料庫拿掉輸入窗口，只看歷史。元素保留（程式會抓 id），只是不顯示 -->
+<div class="card" style="display:none;">
   <h2>輪胎作業單登錄</h2>
   <div class="muted" style="margin-bottom:10px;">照著輪胎行那張複寫單的順序填。選好車頭與板架之後，直接點下面位置圖上要處理的輪位，明細就會自動加一列；存檔時「裝上」的那幾條會同時更新上面的輪胎位置圖。</div>
   <div class="form-grid">
