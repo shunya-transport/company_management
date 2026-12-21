@@ -652,9 +652,18 @@ function kpiDeptState(d){
   if(filled < need.length) return { cls:'todo', t: `未填 ${need.length - filled}` };
   return bad ? { cls:'bad', t: bad + ' 項未達標' } : { cls:'', t:'已填' };
 }
+// KPI 從 116/1/1 啟用，第一個要填的是 115 年 12 月；114 年和 115 年 11 月以前不給選（115/12 使用者要求）
+const KPI_START_YR = 115, KPI_START_MO = 12;
+function kpiClampYm(o){ if(o.yr < KPI_START_YR || (o.yr === KPI_START_YR && o.mo < KPI_START_MO)){ o.yr = KPI_START_YR; o.mo = KPI_START_MO; } }
+function kpiYmOptions(selYr, selMo, yEl, mEl){
+  const y0 = new Date().getFullYear() - 1911;
+  yEl.innerHTML = [y0 - 1, y0, y0 + 1].filter(y => y >= KPI_START_YR).map(y => `<option value="${y}"${y === selYr ? ' selected' : ''}>${y}</option>`).join('');
+  const ms = Array.from({length:12}, (_, k) => k + 1).filter(m => selYr > KPI_START_YR || m >= KPI_START_MO);
+  mEl.innerHTML = ms.map(m => `<option value="${m}"${m === selMo ? ' selected' : ''}>${m} 月</option>`).join('');
+}
 async function kpiLoad(force){
   if(KPI.loaded && !force){ kpiRender(); return; }
-  if(KPI.yr == null){ const d = new Date(); let y = d.getFullYear() - 1911, m = d.getMonth(); if(m === 0){ y--; m = 12; } KPI.yr = y; KPI.mo = m; }
+  if(KPI.yr == null){ const d = new Date(); let y = d.getFullYear() - 1911, m = d.getMonth(); if(m === 0){ y--; m = 12; } KPI.yr = y; KPI.mo = m; kpiClampYm(KPI); }
   try{
     const [d, i, v] = await Promise.all([
       supaFetch('kpi_depts?select=*&order=sort.asc'),
@@ -672,9 +681,7 @@ async function kpiLoad(force){
 function kpiRender(){
   const yr = document.getElementById('kpi_yr'), mo = document.getElementById('kpi_mo'), made = document.getElementById('kpi_made');
   if(!yr) return;
-  const y0 = new Date().getFullYear() - 1911;
-  yr.innerHTML = [y0 - 1, y0, y0 + 1].map(y => `<option value="${y}"${y === KPI.yr ? ' selected' : ''}>${y}</option>`).join('');
-  mo.innerHTML = Array.from({length:12}, (_, k) => `<option value="${k + 1}"${k + 1 === KPI.mo ? ' selected' : ''}>${k + 1} 月</option>`).join('');
+  kpiYmOptions(KPI.yr, KPI.mo, yr, mo);
   if(made && !made.value) made.value = todayISO();
   document.getElementById('kpi_side').innerHTML = KPI.depts.map(d => { const s = kpiDeptState(d);
     return `<div class="kpi-dept${d.dept_id === KPI.dept ? ' on' : ''}" data-kpi-dept="${d.dept_id}"><span>${esc(d.name)}</span><small class="${s.cls}">${esc(s.t)}</small></div>`; }).join('')
@@ -982,6 +989,7 @@ async function kpiAddItem(){
         KPI.edit = {};
         const yChanged = t.id === 'kpi_yr' && Number(t.value) !== KPI.yr;
         if(t.id === 'kpi_yr') KPI.yr = Number(t.value); else KPI.mo = Number(t.value);
+        kpiClampYm(KPI);
         if(yChanged){ KPI.loaded = false; kpiLoad(true); } else kpiRender();
         return;
       }
@@ -1121,7 +1129,7 @@ function mpMonthsText(ms){
 }
 async function mpLoad(force){
   if(MP.loaded && !force){ mpRender(); return; }
-  if(MP.yr == null){ const d = new Date(); let y = d.getFullYear() - 1911, m = d.getMonth(); if(m === 0){ y--; m = 12; } MP.yr = y; MP.mo = m; }
+  if(MP.yr == null){ const d = new Date(); let y = d.getFullYear() - 1911, m = d.getMonth(); if(m === 0){ y--; m = 12; } MP.yr = y; MP.mo = m; kpiClampYm(MP); }
   try{
     const plans = await supaFetch('mp_plans?select=*&year_roc=eq.' + MP.yr + '&order=sort.asc,plan_id.asc');
     const ids = (plans || []).map(p => p.plan_id);
@@ -1139,9 +1147,7 @@ async function mpLoad(force){
 }
 function mpRender(){
   const yr = document.getElementById('mp_yr'), mo = document.getElementById('mp_mo'); if(!yr) return;
-  const y0 = new Date().getFullYear() - 1911;
-  yr.innerHTML = [y0 - 1, y0, y0 + 1].map(y => `<option value="${y}"${y === MP.yr ? ' selected' : ''}>${y}</option>`).join('');
-  mo.innerHTML = Array.from({length:12}, (_, k) => `<option value="${k + 1}"${k + 1 === MP.mo ? ' selected' : ''}>${k + 1} 月</option>`).join('');
+  kpiYmOptions(MP.yr, MP.mo, yr, mo);
   document.getElementById('mp_side').innerHTML = MP.plans.map(p => {
     const r = mpRow(p.plan_id, MP.mo), planned = mpPlanned(p.plan_id, MP.mo);
     const dc = typeof signDoc === 'function' ? signDoc('mp', p.plan_id, MP.yr, MP.mo) : null;
@@ -1212,7 +1218,9 @@ function mpSheetHtml(p, opts){
   const mcell = (a, m, kind) => {
     let on = false;
     if(a){ if(kind === 'plan') on = mpArr(a.plan_months).indexOf(m) >= 0;
-           else { const v = m <= MP.mo ? mpVal(p, m) : null; on = !!(v && v.done.indexOf(a.action_id) >= 0); } }
+           else { const v = m <= MP.mo ? mpVal(p, m) : null;
+             // 審核過（達成狀態 ○）的月份，有排計畫的行動一律是實線（115/12 使用者要求，跟紙本一樣）
+             on = !!(v && (v.done.indexOf(a.action_id) >= 0 || (v.status === '○' && mpArr(a.plan_months).indexOf(m) >= 0))); } }
     return `<td class="mpm">${on ? `<div class="${kind === 'plan' ? 'mp-plan' : 'mp-do'}"></div>` : ''}</td>`;
   };
   const rows = Array.from({length:slots}, (_, i) => { const a = acts[i];
@@ -1220,6 +1228,8 @@ function mpSheetHtml(p, opts){
       <tr class="mp-r"><td>實　施</td>${Array.from({length:12}, (_, k) => mcell(a, k + 1, 'do')).join('')}</tr>`; }).join('');
   const mv = f => Array.from({length:12}, (_, k) => { const m = k + 1, v = m <= MP.mo ? mpVal(p, m) : null;
     if(f === 'cum'){ const c = m <= MP.mo && v ? mpCum(p, m) : null; return `<td>${c == null ? '' : esc(mpFmt(c))}</td>`; }
+    // 這個月沒有排任何行動、也沒填結果：查核人印 NA（跟紙本一樣）
+    if(f === 'checker' && !v && m <= MP.mo && !acts.some(a => mpArr(a.plan_months).indexOf(m) >= 0)) return '<td>NA</td>';
     return `<td>${v ? esc(f === 'value' ? mpFmt(v.value) : (v[f] || '')) : ''}</td>`; }).join('');
   return `<div class="mp-sheet${slots > 6 ? ' tight' : ''}">
     <div class="mp-head"><img src="${SLIP_LOGO}" alt="DGTT"><div class="ttl">${MP.yr} 年度管理方案執行進度管制表</div></div>
@@ -1303,7 +1313,7 @@ async function mpAddPlan(){
       if(t.id === 'mp_yr' || t.id === 'mp_mo'){
         if(MP.edit && !confirm('本月改過還沒存，換月份會丟掉。確定要換嗎？')){ mpRender(); return; }
         MP.edit = null;
-        if(t.id === 'mp_yr'){ MP.yr = Number(t.value); MP.loaded = false; MP.pe = null; mpLoad(true); } else { MP.mo = Number(t.value); mpRender(); }
+        if(t.id === 'mp_yr'){ MP.yr = Number(t.value); kpiClampYm(MP); MP.loaded = false; MP.pe = null; mpLoad(true); } else { MP.mo = Number(t.value); kpiClampYm(MP); mpRender(); }
         return;
       }
       const p = MP.plans.find(x => x.plan_id === MP.plan);
@@ -1312,6 +1322,11 @@ async function mpAddPlan(){
         MP.edit = MP.edit && MP.edit.plan_id === p.plan_id ? MP.edit : JSON.parse(JSON.stringify(mpCur(p)));
         delete MP.edit.fresh;
         if(f) MP.edit[f] = f === 'value' ? (t.value === '' ? null : Number(t.value)) : t.value;
+        // 選「○ 符合進度」＝審核過：這個月有排計畫的行動自動勾已實施（印出來是實線）
+        if(f === 'status' && t.value === '○'){
+          mpActs(p.plan_id).filter(a => mpArr(a.plan_months).indexOf(MP.mo) >= 0).forEach(a => { if(MP.edit.done.indexOf(a.action_id) < 0) MP.edit.done.push(a.action_id); });
+          document.querySelectorAll('[data-mp-done]').forEach(el => { if(MP.edit.done.indexOf(Number(el.getAttribute('data-mp-done'))) >= 0) el.checked = true; });
+        }
         if(dn){ const id = Number(dn); MP.edit.done = (MP.edit.done || []).filter(x => x !== id); if(t.checked) MP.edit.done.push(id); }
         const c = document.getElementById('mp_cum'); if(c){ const v = mpCum(p, MP.mo); c.textContent = v == null ? '—' : mpFmt(v); }
         const bd = document.getElementById('mp_badge'); if(bd) bd.textContent = '有改過還沒存';
