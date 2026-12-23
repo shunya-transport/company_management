@@ -144,6 +144,23 @@
   .table-scroll table{margin:0;}
   .table-scroll th{position:sticky;top:0;background:linear-gradient(90deg,#fbfaf8,#f2ece4);z-index:1;}
   .muted{color:var(--text-3);font-size:12px;}
+  .ps-paper{overflow-x:auto;}
+  #poStmt .card{overflow:clip;}
+  .ps-paper table{width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:14px;}
+  .ps-paper table.ps-det{min-width:1150px;}
+  .ps-paper .w-sup{min-width:130px;} .ps-paper .w-spec{min-width:210px;} .ps-paper .w-inv{min-width:110px;}
+  .ps-paper th,.ps-paper td{border:1px solid #d9d2c7;padding:5px 7px;}
+  .ps-paper th{background:#f4efe7;font-weight:700;}
+  .ps-paper td.num,.ps-paper th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;}
+  .ps-paper .ps-h{text-align:center;margin:6px 0 14px;}
+  .ps-paper .ps-h b{font-size:20px;letter-spacing:.05em;}
+  .ps-paper .ps-sub{font-weight:700;margin:12px 0 6px;font-size:13.5px;}
+  .ps-paper .ps-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:14px;}
+  .ps-paper .ps-sum div{border:1px solid #e2dacd;border-radius:10px;padding:8px 10px;background:#fbf8f3;}
+  .ps-paper .ps-sum b{display:block;font-size:17px;}
+  .ps-paper .ps-sum span{font-size:11.5px;color:#7a7266;}
+  .ps-paper tr.ps-order td{border-top:2px solid #cfc5b5;}
+  .ps-paper button.name-link{font-size:inherit;}
   table.po-items td{padding:5px 6px;vertical-align:middle;}
   table.po-items td input{width:100%;box-sizing:border-box;padding:7px 8px;}
   table.po-items td.num, table.po-items td input[type=number]{text-align:right;}
@@ -188,6 +205,7 @@
     <nav>
       <button data-tab="overview" class="active">總覽</button>
       <button data-tab="orders">採購登錄</button>
+      <button data-tab="poStmt">對帳單／廠商查詢</button>
       <button data-tab="suppliers">合格供應商</button>
       <button data-tab="ratings">供應商評分</button>
       <button data-tab="catalog">產品規格表</button>
@@ -304,6 +322,48 @@
             <button class="btn" id="po_next" type="button">下一頁 ›</button>
             <button class="btn" id="po_last" type="button">最後一頁 ≫</button>
           </div>
+        </div>
+      </div>
+
+      <div id="poStmt" class="panel">
+        <div class="card">
+          <h2>採購對帳單</h2>
+          <div class="muted" style="margin-bottom:10px;">拉一整年或單月的採購清單；選了廠商就是那一家的對帳單（月結對帳用）。</div>
+          <div class="toolbar">
+            <select id="ps_mode" style="width:auto;"><option value="year">整年</option><option value="month" selected>單月</option><option value="range">自訂期間</option></select>
+            <select id="ps_year" style="width:auto;"></select>
+            <select id="ps_month" style="width:auto;"></select>
+            <input id="ps_from" type="date" style="width:auto;display:none;">
+            <input id="ps_to" type="date" style="width:auto;display:none;">
+            <select id="ps_datefield" style="width:auto;" title="用哪個日期判斷屬於哪個月">
+              <option value="purchase_date">依採購日期</option><option value="apply_date">依申請日期</option><option value="arrival_date">依到貨日期</option><option value="paid_date">依付款日期</option>
+            </select>
+          </div>
+          <div class="toolbar">
+            <input id="ps_supplier" list="psSupList" placeholder="廠商（空白＝全部）" style="width:240px;" autocomplete="off">
+            <select id="ps_dept" style="width:auto;"><option value="all">全部申請單位</option></select>
+            <select id="ps_type" style="width:auto;"><option value="all">全部採購種類</option></select>
+            <select id="ps_paid" style="width:auto;"><option value="all">全部付款狀態</option><option value="未付款">未付款</option><option value="已付款">已付款</option><option value="未登記">未登記</option></select>
+            <label style="display:inline-flex;align-items:center;gap:5px;font-size:13px;"><input type="checkbox" id="ps_detail" checked style="width:auto;"> 附明細</label>
+            <button class="btn" id="ps_go" type="button">產生</button>
+            <button class="btn ghost" id="ps_print" type="button">列印／存 PDF</button>
+            <button class="btn ghost" id="ps_csv" type="button">匯出 CSV</button>
+          </div>
+          <div id="psOut" class="ps-paper"><div class="muted">選好期間按「產生」。</div></div>
+        </div>
+        <div class="card">
+          <h2>廠商採購紀錄查詢</h2>
+          <div class="muted" style="margin-bottom:10px;">輸入廠商名稱（打部分字也可以），看曾經買過什麼、買幾次、單價變化。</div>
+          <div class="toolbar">
+            <input id="sq_supplier" list="psSupList" placeholder="廠商名稱" style="width:260px;" autocomplete="off">
+            <input id="sq_kw" placeholder="品名關鍵字（選填）" style="width:180px;">
+            <select id="sq_year" style="width:auto;"><option value="all">全部年度</option></select>
+            <button class="btn" id="sq_go" type="button">查詢</button>
+            <button class="btn ghost" id="sq_print" type="button">列印／存 PDF</button>
+            <button class="btn ghost" id="sq_csv" type="button">匯出 CSV</button>
+          </div>
+          <datalist id="psSupList"></datalist>
+          <div id="sqOut" class="ps-paper"><div class="muted">輸入廠商按「查詢」。</div></div>
         </div>
       </div>
 
@@ -2117,6 +2177,7 @@ function generateForm(){
 
 function renderAll(){
   renderOverview();
+  psRenderSelects();
   renderPoSelects();
   renderPoTable();
   renderSpSelects();
@@ -2667,6 +2728,180 @@ document.getElementById('spEditModalSave').addEventListener('click', async () =>
   await saveState('qualified_suppliers', STATE.qualifiedSuppliers, true);
   closeSpEditModal();
   renderAll();
+});
+
+
+// ===== 採購對帳單（整年／單月／自訂期間）＋ 廠商採購紀錄查詢 =====
+function psN(v){ const n = Number(v); return isFinite(n) ? n : 0; }
+function psMoney(n){ return (Math.round(psN(n) * 100) / 100).toLocaleString('zh-TW', { maximumFractionDigits: 2 }); }
+function psROC(iso){ if(!iso) return ''; const m = String(iso).slice(0,10).match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? `${+m[1]-1911}/${m[2]}/${m[3]}` : String(iso); }
+function psSub(o){ return o.subtotal != null && o.subtotal !== '' ? psN(o.subtotal) : psN(o.quantity) * psN(o.unit_price); }
+function psTotal(o){ return o.total_price != null && o.total_price !== '' ? psN(o.total_price) : psSub(o) + psN(o.tax); }
+function psPaid(o){ return o.paid_status === '已付款' || o.paid_status === '未付款' ? o.paid_status : '未登記'; }
+function psDate(o, f){ return String(o[f] || (f === 'purchase_date' ? o.apply_date : '') || '').slice(0,10); }
+function psSort(a, b, f){ return psDate(a,f).localeCompare(psDate(b,f)) || String(a.order_no||'').localeCompare(String(b.order_no||'')) || psN(a.item_no) - psN(b.item_no); }
+let psInited = false;
+function psRenderSelects(){
+  const rows = STATE.procurementOrders || [];
+  const yrs = new Set();
+  rows.forEach(o => ['purchase_date','apply_date'].forEach(k => { const y = parseInt(String(o[k]||'').slice(0,4), 10); if(y > 1911) yrs.add(y); }));
+  yrs.add(new Date().getFullYear());
+  const ys = [...yrs].sort((a,b) => b - a);
+  const keep = (id, html) => { const el = document.getElementById(id); const v = el.value; el.innerHTML = html; if(v && [...el.options].some(o => o.value === v)) el.value = v; };
+  keep('ps_year', ys.map(y => `<option value="${y}">${y-1911} 年</option>`).join(''));
+  keep('sq_year', '<option value="all">全部年度</option>' + ys.map(y => `<option value="${y}">${y-1911} 年</option>`).join(''));
+  keep('ps_month', Array.from({length:12}, (_, i) => `<option value="${i+1}">${i+1} 月</option>`).join(''));
+  const depts = [...new Set(rows.map(o => (o.apply_dept||'').trim()).filter(Boolean))].sort();
+  keep('ps_dept', '<option value="all">全部申請單位</option>' + depts.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join(''));
+  const types = [...new Set(rows.map(o => (o.purchase_type||'').trim()).filter(Boolean))].sort();
+  keep('ps_type', '<option value="all">全部採購種類</option>' + types.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join(''));
+  const sups = new Set(rows.map(o => (o.supplier_name||'').trim()).filter(Boolean));
+  (STATE.qualifiedSuppliers || []).forEach(x => { const n = (x.company_name || x.supplier_name || '').trim(); if(n) sups.add(n); });
+  document.getElementById('psSupList').innerHTML = [...sups].sort().map(n => `<option value="${esc(n)}">`).join('');
+  if(!psInited){
+    psInited = true;
+    const d = new Date(); document.getElementById('ps_year').value = String(d.getFullYear()); document.getElementById('ps_month').value = String(d.getMonth() + 1);
+    psModeUi();
+  }
+}
+function psModeUi(){
+  const m = document.getElementById('ps_mode').value;
+  document.getElementById('ps_year').style.display = m === 'range' ? 'none' : '';
+  document.getElementById('ps_month').style.display = m === 'month' ? '' : 'none';
+  document.getElementById('ps_from').style.display = document.getElementById('ps_to').style.display = m === 'range' ? '' : 'none';
+}
+function psRange(){
+  const m = document.getElementById('ps_mode').value;
+  if(m === 'range'){
+    const f = document.getElementById('ps_from').value, t = document.getElementById('ps_to').value;
+    if(!f || !t){ alert('請選起訖日期'); return null; }
+    return { from: f, to: t, label: `${psROC(f)} ～ ${psROC(t)}`, tag: `${f}_${t}`, year: false };
+  }
+  const y = Number(document.getElementById('ps_year').value);
+  if(m === 'year') return { from: `${y}-01-01`, to: `${y}-12-31`, label: `${y-1911} 年度（1～12 月）`, tag: `${y-1911}年`, year: true };
+  const mo = Number(document.getElementById('ps_month').value), last = new Date(y, mo, 0).getDate(), mm = String(mo).padStart(2,'0');
+  return { from: `${y}-${mm}-01`, to: `${y}-${mm}-${last}`, label: `${y-1911} 年 ${mo} 月`, tag: `${y-1911}年${mo}月`, year: false };
+}
+function psSupMatch(o, q){ return !q || String(o.supplier_name||'').replace(/\s/g,'').includes(q.replace(/\s/g,'')); }
+function psSummaryHtml(rows){
+  const orders = new Set(rows.map(o => o.order_no)).size;
+  const sub = rows.reduce((a,o) => a + psSub(o), 0), tax = rows.reduce((a,o) => a + psN(o.tax), 0), tot = rows.reduce((a,o) => a + psTotal(o), 0);
+  const unpaid = rows.filter(o => psPaid(o) !== '已付款').reduce((a,o) => a + psTotal(o), 0);
+  return `<div class="ps-sum"><div><b>${orders}</b><span>採購單數</span></div><div><b>${rows.length}</b><span>品項筆數</span></div>
+    <div><b>${psMoney(sub)}</b><span>未稅合計</span></div><div><b>${psMoney(tax)}</b><span>稅額合計</span></div>
+    <div><b>${psMoney(tot)}</b><span>含稅合計</span></div><div><b style="color:var(--red);">${psMoney(unpaid)}</b><span>未付款／未登記</span></div></div>`;
+}
+function psDetailHtml(rows, f, showSup){
+  let lastNo = null;
+  return `<table class="ps-det"><thead><tr><th>日期</th><th>採購編號</th><th>項次</th><th>申請單位</th>${showSup ? '<th class="w-sup">廠商</th>' : ''}<th class="w-spec">品名/規格</th><th class="num">數量</th><th class="num">單價</th><th class="num">未稅</th><th class="num">稅額</th><th class="num">含稅</th><th class="w-inv">發票</th><th>付款</th></tr></thead><tbody>` +
+    rows.map(o => { const first = o.order_no !== lastNo; lastNo = o.order_no;
+      return `<tr${first ? ' class="ps-order"' : ''}><td style="white-space:nowrap;">${psROC(psDate(o,f))}</td><td>${esc(o.order_no||'')}</td><td class="num">${o.item_no ?? ''}</td><td>${esc(o.apply_dept||'')}</td>${showSup ? `<td>${esc(o.supplier_name||'')}</td>` : ''}
+        <td>${esc(o.item_spec||'')}</td><td class="num">${o.quantity ?? ''} ${esc(o.unit||'')}</td><td class="num">${o.unit_price != null && o.unit_price !== '' ? psMoney(o.unit_price) : ''}</td>
+        <td class="num">${psMoney(psSub(o))}</td><td class="num">${psMoney(o.tax)}</td><td class="num"><b>${psMoney(psTotal(o))}</b></td><td>${esc(o.invoice_no||'')}</td>
+        <td style="white-space:nowrap;">${psPaid(o)}${o.paid_status === '已付款' && o.paid_date ? '<br><span class="muted">' + psROC(o.paid_date) + '</span>' : ''}</td></tr>`; }).join('') +
+    `</tbody></table>`;
+}
+let PS_LAST = null;
+function psBuild(){
+  const r = psRange(); if(!r) return null;
+  const f = document.getElementById('ps_datefield').value;
+  const sup = document.getElementById('ps_supplier').value.trim();
+  const dept = document.getElementById('ps_dept').value, type = document.getElementById('ps_type').value, paid = document.getElementById('ps_paid').value;
+  const rows = (STATE.procurementOrders || []).filter(o => { const d = psDate(o, f); return d && d >= r.from && d <= r.to; })
+    .filter(o => psSupMatch(o, sup) && (dept === 'all' || o.apply_dept === dept) && (type === 'all' || o.purchase_type === type) && (paid === 'all' || psPaid(o) === paid))
+    .sort((a,b) => psSort(a,b,f));
+  const fLabel = document.getElementById('ps_datefield').selectedOptions[0].textContent;
+  const cond = [fLabel, dept !== 'all' ? dept : '', type !== 'all' ? type : '', paid !== 'all' ? paid : ''].filter(Boolean).join('・');
+  let h = `<div class="ps-h"><b>順亞運通 採購對帳單${sup ? '' : '（全部廠商）'}</b>
+    ${sup ? `<div style="font-size:15px;font-weight:700;margin-top:4px;">廠商：${esc(sup)}</div>` : ''}
+    <div class="muted" style="font-size:12.5px;margin-top:4px;">期間：${r.label}　・　${esc(cond)}　・　列印日期：${psROC(todayISO())}</div></div>`;
+  if(!rows.length){ h += '<div class="muted" style="text-align:center;padding:20px;">這個條件沒有採購紀錄。</div>'; document.getElementById('psOut').innerHTML = h; PS_LAST = { r, rows, sup, f }; return PS_LAST; }
+  h += psSummaryHtml(rows);
+  if(r.year){
+    const bm = {}; rows.forEach(o => { const m = Number(psDate(o,f).slice(5,7)); (bm[m] = bm[m] || []).push(o); });
+    h += '<div class="ps-sub">各月小計</div><table><thead><tr><th>月份</th><th class="num">採購單數</th><th class="num">品項筆數</th><th class="num">未稅</th><th class="num">稅額</th><th class="num">含稅</th></tr></thead><tbody>' +
+      Array.from({length:12}, (_, i) => i + 1).map(m => { const x = bm[m] || [];
+        return `<tr><td>${m} 月</td><td class="num">${x.length ? new Set(x.map(o => o.order_no)).size : ''}</td><td class="num">${x.length || ''}</td><td class="num">${x.length ? psMoney(x.reduce((a,o) => a + psSub(o), 0)) : ''}</td><td class="num">${x.length ? psMoney(x.reduce((a,o) => a + psN(o.tax), 0)) : ''}</td><td class="num">${x.length ? psMoney(x.reduce((a,o) => a + psTotal(o), 0)) : ''}</td></tr>`; }).join('') +
+      `<tr><th>合計</th><th class="num">${new Set(rows.map(o => o.order_no)).size}</th><th class="num">${rows.length}</th><th class="num">${psMoney(rows.reduce((a,o) => a + psSub(o), 0))}</th><th class="num">${psMoney(rows.reduce((a,o) => a + psN(o.tax), 0))}</th><th class="num">${psMoney(rows.reduce((a,o) => a + psTotal(o), 0))}</th></tr></tbody></table>`;
+  }
+  if(!sup){
+    const bs = {}; rows.forEach(o => { const k = (o.supplier_name||'').trim() || '（未填廠商）'; (bs[k] = bs[k] || []).push(o); });
+    const ks = Object.keys(bs).sort((a,b) => bs[b].reduce((s,o) => s + psTotal(o), 0) - bs[a].reduce((s,o) => s + psTotal(o), 0));
+    h += '<div class="ps-sub">廠商小計</div><table><thead><tr><th>廠商</th><th class="num">採購單數</th><th class="num">品項筆數</th><th class="num">含稅</th><th class="num">未付款／未登記</th></tr></thead><tbody>' +
+      ks.map(k => { const x = bs[k]; return `<tr><td><button class="name-link" data-sq-sup="${esc(k)}" title="查這家廠商的所有採購紀錄">${esc(k)}</button></td><td class="num">${new Set(x.map(o => o.order_no)).size}</td><td class="num">${x.length}</td><td class="num">${psMoney(x.reduce((a,o) => a + psTotal(o), 0))}</td><td class="num">${psMoney(x.filter(o => psPaid(o) !== '已付款').reduce((a,o) => a + psTotal(o), 0))}</td></tr>`; }).join('') + '</tbody></table>';
+  }
+  if(document.getElementById('ps_detail').checked) h += '<div class="ps-sub">明細</div>' + psDetailHtml(rows, f, !sup);
+  if(sup) h += '<div style="margin-top:30px;display:flex;gap:60px;font-size:13px;"><div>製表：____________________</div><div>覆核：____________________</div><div>廠商確認：____________________</div></div>';
+  document.getElementById('psOut').innerHTML = h;
+  PS_LAST = { r, rows, sup, f };
+  return PS_LAST;
+}
+let SQ_LAST = null;
+function sqBuild(){
+  const sup = document.getElementById('sq_supplier').value.trim();
+  if(!sup){ alert('請輸入廠商名稱'); return null; }
+  const kw = document.getElementById('sq_kw').value.trim(), yr = document.getElementById('sq_year').value;
+  const f = 'purchase_date';
+  const rows = (STATE.procurementOrders || []).filter(o => psSupMatch(o, sup) && (!kw || String(o.item_spec||'').includes(kw)) && (yr === 'all' || psDate(o,f).slice(0,4) === yr))
+    .sort((a,b) => psSort(b,a,f));
+  const names = [...new Set(rows.map(o => (o.supplier_name||'').trim()))];
+  let h = `<div class="ps-h"><b>廠商採購紀錄</b><div style="font-size:15px;font-weight:700;margin-top:4px;">${esc(names.length === 1 ? names[0] : sup)}</div>
+    <div class="muted" style="font-size:12.5px;margin-top:4px;">${yr === 'all' ? '全部年度' : (Number(yr)-1911) + ' 年'}${kw ? '・品名含「' + esc(kw) + '」' : ''}　・　列印日期：${psROC(todayISO())}</div>
+    ${names.length > 1 ? `<div class="muted" style="font-size:12px;margin-top:4px;">符合的廠商名稱有 ${names.length} 個：${names.map(esc).join('、')}</div>` : ''}</div>`;
+  if(!rows.length){ h += '<div class="muted" style="text-align:center;padding:20px;">查無採購紀錄。</div>'; document.getElementById('sqOut').innerHTML = h; SQ_LAST = { sup, rows, items: [] }; return SQ_LAST; }
+  const ds = rows.map(o => psDate(o,f)).filter(Boolean).sort();
+  h += psSummaryHtml(rows).replace('</div></div>', `</div><div><b style="font-size:14px;">${psROC(ds[0])}<br>～${psROC(ds[ds.length-1])}</b><span>第一次～最近一次</span></div></div>`);
+  const bi = {};
+  rows.forEach(o => { const k = String(o.item_spec||'').trim() || '（未填品名）'; (bi[k] = bi[k] || []).push(o); });
+  const items = Object.keys(bi).map(k => { const x = bi[k]; const ps = x.map(o => psN(o.unit_price)).filter(v => v > 0);
+    return { name: k, n: x.length, qty: x.reduce((a,o) => a + psN(o.quantity), 0), unit: (x.find(o => o.unit) || {}).unit || '',
+      last: psDate(x[0], f), lastPrice: x[0].unit_price, min: ps.length ? Math.min(...ps) : null, max: ps.length ? Math.max(...ps) : null,
+      tot: x.reduce((a,o) => a + psTotal(o), 0) }; })
+    .sort((a,b) => b.last.localeCompare(a.last) || b.n - a.n);
+  h += '<div class="ps-sub">買過的品項</div><table><thead><tr><th>品名/規格</th><th class="num">次數</th><th class="num">總數量</th><th>最近一次</th><th class="num">最近單價</th><th class="num">最低～最高單價</th><th class="num">含稅合計</th></tr></thead><tbody>' +
+    items.map(i => `<tr><td>${esc(i.name)}</td><td class="num">${i.n}</td><td class="num">${psMoney(i.qty)} ${esc(i.unit)}</td><td style="white-space:nowrap;">${psROC(i.last)}</td><td class="num">${i.lastPrice != null && i.lastPrice !== '' ? psMoney(i.lastPrice) : ''}</td>
+      <td class="num">${i.min == null ? '' : i.min === i.max ? psMoney(i.min) : psMoney(i.min) + ' ～ ' + psMoney(i.max)}</td><td class="num">${psMoney(i.tot)}</td></tr>`).join('') + '</tbody></table>';
+  h += '<div class="ps-sub">採購明細（新到舊）</div>' + psDetailHtml(rows, f, names.length > 1);
+  document.getElementById('sqOut').innerHTML = h;
+  SQ_LAST = { sup, rows, items };
+  return SQ_LAST;
+}
+function psPrint(title, html){
+  const w = window.open('', '_blank');
+  if(!w){ alert('新視窗被擋住了，請允許這個網站開新視窗'); return; }
+  const css = [...document.querySelectorAll('style')].map(x => x.textContent).join('\n').match(/\.ps-paper[^{]*\{[^}]*\}/g).join('\n');
+  w.document.write(`<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8"><title>${esc(title)}</title><style>
+    @page{ size: A4 landscape; margin: 10mm; }
+    .ps-paper{overflow:visible !important;} .ps-paper table.ps-det{min-width:0 !important;}
+    body{font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;margin:0;color:#1d1d1d;--red:#b3261e;}
+    .muted{color:#7a7266;font-size:12px;} button.name-link{background:none;border:none;padding:0;color:inherit;font:inherit;}
+    ${css}
+    .ps-paper th{-webkit-print-color-adjust:exact;print-color-adjust:exact;} thead{display:table-header-group;} tr{page-break-inside:avoid;}
+  </style></head><body><div class="ps-paper">${html}</div></body></html>`);
+  w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+}
+document.getElementById('ps_mode').addEventListener('change', psModeUi);
+document.getElementById('ps_go').addEventListener('click', psBuild);
+document.getElementById('ps_print').addEventListener('click', () => { const r = psBuild(); if(r) psPrint('採購對帳單_' + (r.sup || '全部廠商') + '_' + r.r.tag, document.getElementById('psOut').innerHTML); });
+document.getElementById('ps_csv').addEventListener('click', () => {
+  const r = psBuild(); if(!r) return;
+  cbCsv('採購對帳單_' + (r.sup || '全部廠商') + '_' + r.r.tag,
+    ['日期','採購編號','項次','申請單位','申請人','廠商','品名/規格','數量','單位','單價','未稅','稅額','含稅','發票','付款方式','付款狀態','付款日期','採購種類'],
+    r.rows.map(o => [psROC(psDate(o, r.f)), o.order_no||'', o.item_no ?? '', o.apply_dept||'', o.applicant||'', o.supplier_name||'', o.item_spec||'', o.quantity ?? '', o.unit||'', o.unit_price ?? '',
+      psSub(o), psN(o.tax), psTotal(o), o.invoice_no||'', o.payment_method||'', psPaid(o), psROC(o.paid_date), o.purchase_type||'']));
+});
+document.getElementById('psOut').addEventListener('click', e => {
+  const k = e.target.getAttribute('data-sq-sup'); if(!k) return;
+  document.getElementById('sq_supplier').value = k; document.getElementById('sq_kw').value = ''; document.getElementById('sq_year').value = 'all';
+  sqBuild(); document.getElementById('sqOut').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+document.getElementById('sq_go').addEventListener('click', sqBuild);
+['sq_supplier','sq_kw'].forEach(id => document.getElementById(id).addEventListener('keydown', e => { if(e.key === 'Enter') sqBuild(); }));
+document.getElementById('sq_print').addEventListener('click', () => { const r = sqBuild(); if(r) psPrint('廠商採購紀錄_' + r.sup, document.getElementById('sqOut').innerHTML); });
+document.getElementById('sq_csv').addEventListener('click', () => {
+  const r = sqBuild(); if(!r) return;
+  cbCsv('廠商採購紀錄_' + r.sup, ['採購日期','採購編號','項次','廠商','品名/規格','數量','單位','單價','未稅','稅額','含稅','付款狀態'],
+    r.rows.map(o => [psROC(psDate(o,'purchase_date')), o.order_no||'', o.item_no ?? '', o.supplier_name||'', o.item_spec||'', o.quantity ?? '', o.unit||'', o.unit_price ?? '', psSub(o), psN(o.tax), psTotal(o), psPaid(o)]));
 });
 
 document.getElementById('form_generate').addEventListener('click', generateForm);
