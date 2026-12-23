@@ -1255,17 +1255,38 @@ function renderPoSelects(){
   document.getElementById('po_type_filter').innerHTML = '<option value="all">全部採購種類</option>' + types.map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');
 }
 const PO_PAGE = { page: 1, sig: null };
+// 採購編號拆成字頭＋數字；字頭的先後用該字頭最近一次的申請日期決定
+function poNoParts(no){ const m = String(no||'').trim().match(/^([^\d]*)(\d+)(.*)$/); return m ? { pre: m[1].toUpperCase(), num: Number(m[2]) } : { pre: String(no||'').trim().toUpperCase(), num: -1 }; }
+function poNoKeyMap(){
+  const last = {};
+  (STATE.procurementOrders || []).forEach(o => { const pre = poNoParts(o.order_no).pre; const d = String(o.apply_date || o.purchase_date || '');
+    if(!(pre in last) || d > last[pre]) last[pre] = d; });
+  const order = Object.keys(last).sort((a,b) => String(last[a]).localeCompare(String(last[b])) || a.localeCompare(b));
+  const rank = {}; order.forEach((k,i) => rank[k] = i);
+  return no => { const p = poNoParts(no); return { rank: rank[p.pre] ?? -1, num: p.num }; };
+}
+// 新增採購登錄的編號提示：現行字頭的下一號
+function poSuggestNo(){
+  const pk = poNoKeyMap(); let best = null;
+  (STATE.procurementOrders || []).forEach(o => { const k = pk(o.order_no), p = poNoParts(o.order_no);
+    if(p.num < 0) return; if(!best || k.rank > best.rank || (k.rank === best.rank && p.num > best.num)) best = { rank: k.rank, num: p.num, pre: p.pre, len: (String(o.order_no).match(/\d+/)||[''])[0].length }; });
+  return best ? best.pre + String(best.num + 1).padStart(best.len, '0') : '';
+}
 function renderPoTable(){
   const q = document.getElementById('po_search').value.trim();
   const deptF = document.getElementById('po_dept_filter').value;
   const typeF = document.getElementById('po_type_filter').value;
   // 排序要固定（同一天的照採購編號、項次排），分頁換頁時才不會有資料跳來跳去或重複出現
-  let rows = STATE.procurementOrders.slice().sort((a,b)=>(b.apply_date||'').localeCompare(a.apply_date||'')
-    || String(b.order_no||'').localeCompare(String(a.order_no||'')) || (Number(a.item_no)||0) - (Number(b.item_no)||0) || (Number(a.id)||0) - (Number(b.id)||0));
+  // 依採購編號大到小（同一張照項次小到大）。編號有 L／P／GA 幾種字頭：字頭依「最近一次使用」排前面（現行的 L 在最上面），同字頭再比數字
+  const pk = poNoKeyMap();
+  let rows = STATE.procurementOrders.slice().sort((a,b)=>{ const x = pk(a.order_no), y = pk(b.order_no);
+    return (y.rank - x.rank) || (y.num - x.num) || String(b.order_no||'').localeCompare(String(a.order_no||''))
+      || (Number(a.item_no)||0) - (Number(b.item_no)||0) || (Number(a.id)||0) - (Number(b.id)||0); });
   if(q) rows = rows.filter(o => (o.order_no||'').includes(q) || (o.supplier_name||'').includes(q) || (o.item_spec||'').includes(q));
   if(deptF!=='all') rows = rows.filter(o => o.apply_dept===deptF);
   if(typeF!=='all') rows = rows.filter(o => o.purchase_type===typeF);
   document.getElementById('po_count').textContent = `共 ${rows.length} 筆`;
+  { const sg = poSuggestNo(), el = document.getElementById('po_no'); if(sg && el) el.placeholder = '下一號：' + sg; }
   // 舊寫法只畫前 300 筆，超過的就看不到也刪不到；改成分頁
   const _sig = [q, deptF, typeF].join('|');
   if(_sig !== PO_PAGE.sig){ PO_PAGE.sig = _sig; PO_PAGE.page = 1; }
