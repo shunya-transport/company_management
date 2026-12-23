@@ -144,6 +144,11 @@
   .table-scroll table{margin:0;}
   .table-scroll th{position:sticky;top:0;background:linear-gradient(90deg,#fbfaf8,#f2ece4);z-index:1;}
   .muted{color:var(--text-3);font-size:12px;}
+  table.po-items td{padding:5px 6px;vertical-align:middle;}
+  table.po-items td input{width:100%;box-sizing:border-box;padding:7px 8px;}
+  table.po-items td.num, table.po-items td input[type=number]{text-align:right;}
+  table.po-items td.num{white-space:nowrap;font-variant-numeric:tabular-nums;}
+  table.po-items tfoot td{border-top:2px solid rgba(13,27,44,.15);background:#faf7f2;}
   @media (max-width:860px){
     .app-shell{grid-template-columns:1fr;}
     .sidebar{position:relative;height:auto;top:auto;}
@@ -222,7 +227,6 @@
           <h2>新增採購登錄</h2>
           <div class="form-grid">
             <label>採購編號<input id="po_no" placeholder="例：P00065"></label>
-            <label>項次<input id="po_item_no" type="number" value="1"></label>
             <label>申請日期<input id="po_apply_date" type="date"></label>
             <label>採購日期<input id="po_purchase_date" type="date"></label>
             <label>需求日期<input id="po_need_date" type="date"></label>
@@ -231,11 +235,6 @@
             <datalist id="poDeptList"><option value="桃園車場"><option value="新竹車場"><option value="台中車場"><option value="雲林車場"><option value="台南車場"><option value="高雄車場"><option value="行政管理部"><option value="品質管理部"><option value="財務部"><option value="設備管理部"><option value="業務部"><option value="環安衛管理部"><option value="調度管理部"></datalist>
             <label>申請人<input id="po_applicant" placeholder="選填"></label>
             <label>供應商名稱<input id="po_supplier"></label>
-            <label>品名/規格<input id="po_spec"></label>
-            <label>數量<input id="po_qty" type="number"></label>
-            <label>單位<input id="po_unit" placeholder="例：件"></label>
-            <label>單價<input id="po_price" type="number"></label>
-            <label>稅額<input id="po_tax" type="number" placeholder="選填"></label>
             <label>發票號碼/公司<input id="po_invoice" placeholder="選填"></label>
             <label>付款方式
               <select id="po_payment">
@@ -267,11 +266,22 @@
                 <option value="其他">其他</option>
               </select>
             </label>
-            <label>備註<input id="po_notes" placeholder="選填"></label>
           </div>
-          <button class="btn" id="po_add">新增採購登錄</button>
+          <div style="display:flex;align-items:baseline;gap:10px;margin:4px 0 8px;">
+            <b style="font-size:14px;">品項明細</b>
+            <span class="muted" id="po_items_hint">同一家廠商的不同品項、不同報價各打一列；稅額空白＝自動 5%</span>
+          </div>
+          <div class="table-scroll" style="max-height:none;margin-bottom:10px;">
+            <table class="po-items">
+              <thead><tr><th style="width:52px;">項次</th><th>品名/規格</th><th style="width:90px;">數量</th><th style="width:80px;">單位</th><th style="width:110px;">單價</th><th style="width:110px;">小計</th><th style="width:110px;">稅額</th><th style="width:110px;">含稅</th><th style="width:150px;">備註</th><th style="width:40px;"></th></tr></thead>
+              <tbody id="po_items"></tbody>
+              <tfoot><tr><td colspan="5" style="text-align:right;font-weight:700;">合計</td><td id="po_sum_sub" class="num"></td><td id="po_sum_tax" class="num"></td><td id="po_sum_total" class="num" style="font-weight:700;"></td><td colspan="2"></td></tr></tfoot>
+            </table>
+          </div>
+          <button class="btn ghost" id="po_row_add" type="button">＋ 加一列品項</button>
+          <button class="btn" id="po_add" style="margin-left:8px;">新增採購登錄</button>
           <label style="display:inline-flex;align-items:center;gap:6px;margin-left:12px;font-size:13px;color:var(--text-2);">
-            <input type="checkbox" id="po_keep" style="width:auto;" checked> 存完接著登錄同一張的下一項（採購編號、日期、單位、供應商留著，項次自動＋1）</label>
+            <input type="checkbox" id="po_keep" style="width:auto;"> 存完保留採購編號、日期、申請單位（同一張還要登錄別家廠商）</label>
         </div>
         <div class="card">
           <h2>採購登錄清單<span class="count-badge" id="po_count"></span></h2>
@@ -2322,45 +2332,125 @@ document.querySelectorAll('nav button').forEach(btn => {
   });
 });
 
+// ===== 採購登錄：一張採購單多個品項（同廠商不同品項、不同報價分列）=====
+function poNum(v){ const n = parseFloat(String(v == null ? '' : v).replace(/,/g, '')); return isFinite(n) ? n : 0; }
+function poFmt(n){ return (Math.round(n * 100) / 100).toLocaleString('zh-TW', { maximumFractionDigits: 2 }); }
+function poNextItemNo(orderNo){
+  const items = (STATE.procurementOrders || []).filter(o => String(o.order_no || '').trim() === orderNo).map(o => parseInt(o.item_no, 10) || 0);
+  return items.length ? Math.max(...items) + 1 : 1;
+}
+function poItemRowHtml(){
+  return `<tr>
+    <td class="num" data-k="no"></td>
+    <td><input data-k="spec" placeholder="品名/規格"></td>
+    <td><input data-k="qty" type="number" step="any"></td>
+    <td><input data-k="unit" placeholder="件"></td>
+    <td><input data-k="price" type="number" step="any"></td>
+    <td class="num" data-k="sub"></td>
+    <td><input data-k="tax" type="number" step="any" placeholder="自動5%"></td>
+    <td class="num" data-k="total"></td>
+    <td><input data-k="notes" placeholder="選填"></td>
+    <td style="text-align:center;"><button type="button" class="del-btn" data-k="del" title="刪除這一列">✕</button></td>
+  </tr>`;
+}
+function poItemsAddRow(focus){
+  const tb = document.getElementById('po_items');
+  tb.insertAdjacentHTML('beforeend', poItemRowHtml());
+  poItemsCalc();
+  if(focus){ const x = tb.lastElementChild.querySelector('[data-k=spec]'); if(x) x.focus(); }
+}
+function poItemsReset(n){
+  document.getElementById('po_items').innerHTML = '';
+  for(let k = 0; k < (n || 3); k++) poItemsAddRow(false);
+}
+function poRowVals(tr){
+  const g = k => { const el = tr.querySelector(`[data-k=${k}]`); return el ? el.value.trim() : ''; };
+  const qty = poNum(g('qty')), price = poNum(g('price')), sub = qty * price;
+  const taxRaw = g('tax'), tax = taxRaw !== '' ? poNum(taxRaw) : sub * 0.05;
+  return { spec: g('spec'), qtyRaw: g('qty'), unit: g('unit'), priceRaw: g('price'), notes: g('notes'), qty, price, sub, tax, total: sub + tax,
+    empty: !g('spec') && !g('qty') && !g('price') && !taxRaw && !g('unit') && !g('notes') };
+}
+function poItemsCalc(){
+  const no0 = poNextItemNo(document.getElementById('po_no').value.trim());
+  let n = 0, S = 0, T = 0, A = 0;
+  document.querySelectorAll('#po_items tr').forEach(tr => {
+    const v = poRowVals(tr);
+    tr.querySelector('[data-k=no]').textContent = v.empty ? '' : (no0 + n++);
+    tr.querySelector('[data-k=sub]').textContent = v.empty ? '' : poFmt(v.sub);
+    tr.querySelector('[data-k=total]').textContent = v.empty ? '' : poFmt(v.total);
+    if(!v.empty){ S += v.sub; T += v.tax; A += v.total; }
+  });
+  document.getElementById('po_sum_sub').textContent = n ? poFmt(S) : '';
+  document.getElementById('po_sum_tax').textContent = n ? poFmt(T) : '';
+  document.getElementById('po_sum_total').textContent = n ? poFmt(A) : '';
+  const h = document.getElementById('po_items_hint');
+  h.textContent = no0 > 1 ? `這個採購編號已經有 ${no0 - 1} 項，新的從第 ${no0} 項接著編；稅額空白＝自動 5%`
+                          : '同一家廠商的不同品項、不同報價各打一列；稅額空白＝自動 5%';
+}
+document.getElementById('po_items').addEventListener('input', poItemsCalc);
+document.getElementById('po_items').addEventListener('click', e => {
+  if(e.target.getAttribute('data-k') !== 'del') return;
+  const tr = e.target.closest('tr'); tr.remove();
+  if(!document.querySelector('#po_items tr')) poItemsAddRow(false);
+  poItemsCalc();
+});
+// 最後一列按 Enter 自動加一列
+document.getElementById('po_items').addEventListener('keydown', e => {
+  if(e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+  e.preventDefault();
+  const tr = e.target.closest('tr');
+  if(!tr.nextElementSibling) poItemsAddRow(true); else { const x = tr.nextElementSibling.querySelector('[data-k=spec]'); if(x) x.focus(); }
+});
+document.getElementById('po_row_add').addEventListener('click', () => poItemsAddRow(true));
+document.getElementById('po_no').addEventListener('input', poItemsCalc);
+poItemsReset(3);
+
 document.getElementById('po_add').addEventListener('click', async () => {
   const orderNo = document.getElementById('po_no').value.trim();
   if(!orderNo){ alert('請填寫採購編號'); return; }
-  const qty = parseFloat(document.getElementById('po_qty').value) || 0;
-  const price = parseFloat(document.getElementById('po_price').value) || 0;
-  const subtotal = qty * price;
-  const tax = document.getElementById('po_tax').value ? parseFloat(document.getElementById('po_tax').value) : fmt2(subtotal*0.05);
-  STATE.procurementOrders.push({
-    id: nextId(STATE.procurementOrders), order_no: orderNo,
-    item_no: parseInt(document.getElementById('po_item_no').value) || 1,
-    apply_date: document.getElementById('po_apply_date').value || null,
-    purchase_date: document.getElementById('po_purchase_date').value || null,
-    need_date: document.getElementById('po_need_date').value || null,
-    arrival_date: document.getElementById('po_arrival_date').value || null,
-    apply_dept: document.getElementById('po_dept').value.trim(),
-    applicant: document.getElementById('po_applicant').value.trim(),
-    supplier_name: document.getElementById('po_supplier').value.trim(),
-    item_spec: document.getElementById('po_spec').value.trim(),
-    quantity: qty, unit: document.getElementById('po_unit').value.trim(),
-    unit_price: price, subtotal: fmt2(subtotal), tax: fmt2(tax), total_price: fmt2(subtotal+tax),
-    invoice_no: document.getElementById('po_invoice').value.trim(),
-    payment_method: document.getElementById('po_payment').value,
+  const rows = Array.from(document.querySelectorAll('#po_items tr')).map(poRowVals).filter(v => !v.empty);
+  if(!rows.length){ alert('請至少填一列品項'); return; }
+  const bad = rows.findIndex(v => !v.spec);
+  if(bad >= 0){ alert(`第 ${bad + 1} 列品項沒有填品名/規格`); return; }
+  const noPrice = rows.filter(v => v.qtyRaw === '' || v.priceRaw === '').length;
+  if(noPrice && !confirm(`有 ${noPrice} 列沒填數量或單價（會存成 0），確定要存？`)) return;
+  const v = id => document.getElementById(id).value;
+  const head = {
+    order_no: orderNo,
+    apply_date: v('po_apply_date') || null,
+    purchase_date: v('po_purchase_date') || null,
+    need_date: v('po_need_date') || null,
+    arrival_date: v('po_arrival_date') || null,
+    apply_dept: v('po_dept').trim(),
+    applicant: v('po_applicant').trim(),
+    supplier_name: v('po_supplier').trim(),
+    invoice_no: v('po_invoice').trim(),
+    payment_method: v('po_payment'),
     // 付款狀態（SQL_299）：已付款沒填日期就用今天；未付款不留日期
-    paid_status: document.getElementById('po_paid').value,
-    paid_date: document.getElementById('po_paid').value === '已付款' ? (document.getElementById('po_paid_date').value || todayISO()) : null,
-    purchase_type: document.getElementById('po_type').value,
-    notes: document.getElementById('po_notes').value.trim()
+    paid_status: v('po_paid'),
+    paid_date: v('po_paid') === '已付款' ? (v('po_paid_date') || todayISO()) : null,
+    purchase_type: v('po_type')
+  };
+  let itemNo = poNextItemNo(orderNo);
+  rows.forEach(r => {
+    STATE.procurementOrders.push(Object.assign({ id: nextId(STATE.procurementOrders), item_no: itemNo++ }, head, {
+      item_spec: r.spec, quantity: r.qty, unit: r.unit,
+      unit_price: r.price, subtotal: fmt2(r.sub), tax: fmt2(r.tax), total_price: fmt2(r.sub + r.tax),
+      notes: r.notes
+    }));
   });
   await saveState('procurement_orders', STATE.procurementOrders, true);
   if((document.getElementById('po_keep') || {}).checked){
-    // 舊系統「新增下一筆」：表頭留著，只清品項那幾格，項次＋1
-    ['po_spec','po_qty','po_unit','po_price','po_tax','po_notes'].forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
-    document.getElementById('po_item_no').value = (parseInt(document.getElementById('po_item_no').value, 10) || 1) + 1;
+    // 同一張採購單換下一家廠商：採購編號、日期、申請單位、申請人、採購種類留著
+    ['po_supplier','po_invoice','po_paid_date'].forEach(id => document.getElementById(id).value = '');
   }else{
-    document.getElementById('po_paid').value = '未付款';
-    ['po_no','po_apply_date','po_purchase_date','po_need_date','po_arrival_date','po_dept','po_applicant','po_supplier','po_spec','po_qty','po_unit','po_price','po_tax','po_invoice','po_notes','po_paid_date'].forEach(id=>document.getElementById(id).value='');
-    document.getElementById('po_item_no').value = 1;
+    ['po_no','po_apply_date','po_purchase_date','po_need_date','po_arrival_date','po_dept','po_applicant','po_supplier','po_invoice','po_paid_date'].forEach(id => document.getElementById(id).value = '');
   }
+  document.getElementById('po_paid').value = '未付款';
+  poItemsReset(3);
   renderAll();
+  poItemsCalc();
+  alert(`已新增 ${rows.length} 個品項（採購編號 ${orderNo}）`);
 });
 document.getElementById('po_search').addEventListener('input', renderPoTable);
 document.getElementById('po_dept_filter').addEventListener('change', renderPoTable);
