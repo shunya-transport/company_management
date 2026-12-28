@@ -416,24 +416,35 @@ document.querySelectorAll('#nav button').forEach(b => b.onclick = () => {
 function tenureYears(hire, at){ if(!hire) return null; const a = new Date(hire + 'T00:00:00'), b = new Date(at + 'T00:00:00');
   return b < a ? 0 : (b - a) / (365.25 * 86400000); }
 function alDaysAt(hire, at){ const y = tenureYears(hire, at); if(y == null) return null; let d = 0; AL_TIERS.forEach(t => { if(y >= t[0]) d = t[1]; }); return d; }
-function alYearRange(hire){ const y = new Date().getFullYear();
+// 公司特休採曆年制：每年 1/1～12/31 一期。可以預請明年的特休，所以額度要看「請假那一天所在的年度」。
+function alYearRange(hire, y){ y = y || new Date().getFullYear();
   return (hire && Number(hire.slice(0, 4)) === y) ? { s:hire, e:y + '-12-31' } : { s:y + '-01-01', e:y + '-12-31' }; }
-function balances(){
+function balances(yr){
   if(!DATA || !DATA.ok) return null;
-  const e = DATA.emp, hire = e.hire_date, yr = new Date().getFullYear(), rocY = yr - 1911;
+  const thisY = new Date().getFullYear();
+  yr = Number(yr) || thisY;
+  const e = DATA.emp, hire = e.hire_date, rocY = yr - 1911;
   const appr = (DATA.annual_approved || []).find(a => Number(a.year_roc) === rocY);
-  const total = appr ? num(appr.leave_days) : alDaysAt(hire, todayISO());
-  const rg = alYearRange(hire);
+  // 今年沒核定就用今天的年資估；明年以後還沒核定，用那一年年底的年資估（行政核定後以核定為準）
+  const total = appr ? num(appr.leave_days) : alDaysAt(hire, yr === thisY ? todayISO() : yr + '-12-31');
+  const rg = alYearRange(hire, yr);
   const recs = DATA.records || [];
   const hrs = r => r.hours != null ? num(r.hours) : num(r.days) * 8;
   const alUsedH = recs.filter(r => r.leave_type === '特休' && r.start_date >= rg.s && r.start_date <= rg.e).reduce((s, r) => s + hrs(r), 0);
   const pend = (DATA.requests || []).filter(r => r.status === '待簽核');
-  const alPendH = pend.filter(r => r.leave_type === '特休').reduce((s, r) => s + num(r.hours), 0);
+  const alPendH = pend.filter(r => r.leave_type === '特休' && String(r.start_date || '').slice(0, 10) >= rg.s && String(r.start_date || '').slice(0, 10) <= rg.e).reduce((s, r) => s + num(r.hours), 0);
   const compEarn = num(DATA.comp_earned_hours);
   const compUsed = recs.filter(r => r.leave_type === '補休').reduce((s, r) => s + hrs(r), 0);
   const compPend = pend.filter(r => r.leave_type === '補休').reduce((s, r) => s + num(r.hours), 0);
-  return { total, approved:!!appr, alUsedH, alPendH, alLeftH: total == null ? null : total * 8 - alUsedH - alPendH,
+  return { year:yr, total, approved:!!appr, alUsedH, alPendH, alLeftH: total == null ? null : total * 8 - alUsedH - alPendH,
            compEarn, compUsed, compPend, compLeft: compEarn - compUsed - compPend, range:rg };
+}
+// 12 月或已經有預請明年特休時，多一行明年的額度
+function nextYearNote(){
+  const ny = new Date().getFullYear() + 1, b = balances(ny);
+  if(!b || b.total == null) return '';
+  if(new Date().getMonth() < 11 && !(b.alUsedH + b.alPendH)) return '';
+  return `<br>${ny - 1911} 年特休：${b.approved ? '公司核定' : '依年資估算'} ${b.total} 天，已預請 ${r2(b.alUsedH + b.alPendH)} 小時（含簽核中），剩 ${r2(b.alLeftH / 8)} 天。`;
 }
 function renderStat(){
   const b = balances(); if(!b) return;
@@ -445,6 +456,7 @@ function renderStat(){
      <div><b>${r2(b.compLeft)}</b><span>補休剩餘（時）</span></div>`;
   $('st_note').innerHTML = `特休：已休 ${r2(b.alUsedH)} 小時、簽核中 ${r2(b.alPendH)} 小時（${roc(b.range.s)}～${roc(b.range.e)}）`
     + (b.approved ? '，天數為公司核定' : '，天數依年資估算') + `。<br>補休：加班換補休 ${r2(b.compEarn)} 小時、已休 ${r2(b.compUsed)}、簽核中 ${r2(b.compPend)}。`
+    + nextYearNote()
     + '<br>數字有疑問請以行政的特休天數清冊為準。';
   const y0 = new Date().getFullYear() + '-01-01';
   const sum = {};
@@ -532,8 +544,10 @@ function applyCheck(){
   $('f_sick').classList.toggle('hidden', t !== '病假');
   const certNeed = h >= ((ME && ME.sick_cert_hours) || 16);
   $('f_cert_wrap').querySelector('label').textContent = '醫院或診所開的證明' + (certNeed ? '（這次 2 日以上，必附）' : '（2 日以上才需要，這次可不附）');
-  const warn = [], b = balances();
-  if(b && t === '特休' && b.alLeftH != null && h > b.alLeftH + 1e-9) warn.push(`特休剩 ${r2(b.alLeftH)} 小時，不夠請 ${h} 小時，請改別的假別。`);
+  const sdY = Number(String($('f_sd').value || '').slice(0, 4)) || new Date().getFullYear();
+  const warn = [], b = balances(sdY);
+  if(b && t === '特休' && b.alLeftH != null && h > b.alLeftH + 1e-9)
+    warn.push(`${sdY - 1911} 年特休剩 ${r2(b.alLeftH)} 小時（${b.approved ? '公司核定' : '依年資估算'} ${b.total} 天），不夠請 ${h} 小時，請改別的假別或找行政。`);
   if(b && t === '補休' && h > b.compLeft + 1e-9) warn.push(`補休剩 ${r2(b.compLeft)} 小時，不夠請 ${h} 小時，請改別的假別。`);
   const back = (ME && ME.backfill_days) || 7, ed = $('f_ed').value;
   if(ed && (new Date(todayISO()) - new Date(ed)) / 86400000 > back) warn.push(`事後補請要在請假結束日的 ${back} 天內送出，這張已超過，請找行政補登。`);
