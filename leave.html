@@ -52,6 +52,12 @@
   .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14.5px;}
   .kv div:nth-child(odd){color:var(--muted);}
   .stat{display:flex;gap:10px;}
+  details.styr > summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;gap:10px;}
+  details.styr > summary::-webkit-details-marker{display:none;}
+  details.styr > summary h2{margin:0;}
+  details.styr > summary h2::before{content:'▸';display:inline-block;width:18px;color:var(--muted);transition:transform .15s;}
+  details.styr[open] > summary h2::before{transform:rotate(90deg);}
+  details.styr h3{font-size:15px;margin:14px 0 6px;}
   .stat > div{flex:1;background:var(--brand-bg);border-radius:12px;padding:10px;text-align:center;}
   .stat b{display:block;font-size:22px;}
   .stat span{font-size:13px;color:var(--muted);}
@@ -156,12 +162,7 @@
 
     <!-- 我的假勤 -->
     <section id="p_stat" class="hidden">
-      <div class="card"><h2 id="st_title">今年特休／補休</h2>
-        <div class="stat" id="st_box"></div>
-        <div class="muted" id="st_note" style="margin-top:8px;"></div>
-      </div>
-      <div class="card"><h2>今年請假合計</h2><table class="t" id="st_sum"></table></div>
-      <div class="card"><h2>請假紀錄</h2><table class="t" id="st_rec"></table></div>
+      <div id="st_wrap"></div>
     </section>
 
     <!-- 待我簽核 -->
@@ -439,37 +440,46 @@ function balances(yr){
   return { year:yr, total, approved:!!appr, alUsedH, alPendH, alLeftH: total == null ? null : total * 8 - alUsedH - alPendH,
            compEarn, compUsed, compPend, compLeft: compEarn - compUsed - compPend, range:rg };
 }
-// 12 月或已經有預請明年特休時，多一行明年的額度
-function nextYearNote(){
-  const ny = new Date().getFullYear() + 1, b = balances(ny);
-  if(!b || b.total == null) return '';
-  if(new Date().getMonth() < 11 && !(b.alUsedH + b.alPendH)) return '';
-  return `<br>${ny - 1911} 年特休：${b.approved ? '公司核定' : '依年資估算'} ${b.total} 天，已預請 ${r2(b.alUsedH + b.alPendH)} 小時（含簽核中），剩 ${r2(b.alLeftH / 8)} 天。`;
+// 我的假勤：今年、明年各一區（曆年制，預請明年特休也看得到）；每一區可以收合，收合狀態記在這支手機
+function stYearHtml(yr){
+  const thisY = new Date().getFullYear(), rocY = yr - 1911, b = balances(yr); if(!b) return '';
+  const y0 = yr + '-01-01', y1 = yr + '-12-31';
+  const inY = r => { const d = String(r.start_date || '').slice(0, 10); return d >= y0 && d <= y1; };
+  const hrs = r => r.hours != null ? num(r.hours) : num(r.days) * 8;
+  const future = yr > thisY;
+  const recs = (DATA.records || []).filter(inY);
+  const pend = (DATA.requests || []).filter(r => r.status === '待簽核' && inY(r));
+  const sum = {};
+  recs.forEach(r => { const k = r.leave_type; sum[k] = sum[k] || { ok:0, pd:0 }; sum[k].ok += hrs(r); });
+  pend.forEach(r => { const k = r.leave_type; sum[k] = sum[k] || { ok:0, pd:0 }; sum[k].pd += num(r.hours); });
+  const ks = Object.keys(sum);
+  const list = recs.map(r => ({ r, h:hrs(r), st:'' })).concat(pend.map(r => ({ r, h:num(r.hours), st:'簽核中' })))
+    .sort((a, c) => String(c.r.start_date || '').localeCompare(String(a.r.start_date || '')));
+  const open = lsGet('lv_st_open_' + yr) !== '0';
+  const brief = b.alLeftH == null ? '' : `特休剩 ${r2(b.alLeftH / 8)} 天`;
+  return `<details class="card styr" data-y="${yr}"${open ? ' open' : ''}>
+    <summary><h2>${rocY} 年假勤${yr === thisY ? '（今年）' : future ? '（明年）' : ''}</h2><span class="muted">${brief}</span></summary>
+    <div class="stat" style="margin-top:10px;">
+      <div><b>${b.total == null ? '—' : b.total}</b><span>特休天數</span></div>
+      <div><b>${b.alLeftH == null ? '—' : r2(b.alLeftH / 8)}</b><span>特休剩餘（天）</span></div>
+      <div><b>${r2(b.compLeft)}</b><span>補休剩餘（時）</span></div></div>
+    <div class="muted" style="margin-top:8px;">特休：${future ? '已預請' : '已休'} ${r2(b.alUsedH)} 小時、簽核中 ${r2(b.alPendH)} 小時（${roc(b.range.s)}～${roc(b.range.e)}）`
+    + (b.approved ? '，天數為公司核定' : (future ? '，天數依年資估算，行政核定後以核定為準' : '，天數依年資估算'))
+    + `。<br>補休不分年度：加班換補休 ${r2(b.compEarn)} 小時、已休 ${r2(b.compUsed)}、簽核中 ${r2(b.compPend)}。<br>數字有疑問請以行政的特休天數清冊為準。</div>
+    <h3>${rocY} 年請假合計</h3><table class="t">${ks.length ? '<tr><th>假別</th><th class="n">已核准（時）</th><th class="n">簽核中（時）</th><th class="n">合計（天）</th></tr>'
+      + ks.map(k => `<tr><td>${esc(k)}</td><td class="n">${r2(sum[k].ok)}</td><td class="n">${sum[k].pd ? r2(sum[k].pd) : ''}</td><td class="n">${r2((sum[k].ok + sum[k].pd) / 8)}</td></tr>`).join('')
+      : `<tr><td class="muted">${rocY} 年還沒有請假紀錄</td></tr>`}</table>
+    <h3>${rocY} 年請假紀錄</h3><table class="t">${list.length ? '<tr><th>日期</th><th>假別</th><th class="n">時數</th></tr>'
+      + list.map(x => `<tr><td>${roc(x.r.start_date)}${x.r.end_date && x.r.end_date !== x.r.start_date ? '～' + roc(x.r.end_date) : ''}</td><td>${esc(x.r.leave_type)}${x.st ? ' <span class="muted">（簽核中）</span>' : ''}</td><td class="n">${r2(x.h)}</td></tr>`).join('')
+      : '<tr><td class="muted">沒有紀錄</td></tr>'}</table>
+  </details>`;
 }
 function renderStat(){
-  const b = balances(); if(!b) return;
-  const yr = new Date().getFullYear() - 1911;
-  $('st_title').textContent = yr + ' 年特休／補休';
-  $('st_box').innerHTML =
-    `<div><b>${b.total == null ? '—' : b.total}</b><span>特休天數</span></div>
-     <div><b>${b.alLeftH == null ? '—' : r2(b.alLeftH / 8)}</b><span>特休剩餘（天）</span></div>
-     <div><b>${r2(b.compLeft)}</b><span>補休剩餘（時）</span></div>`;
-  $('st_note').innerHTML = `特休：已休 ${r2(b.alUsedH)} 小時、簽核中 ${r2(b.alPendH)} 小時（${roc(b.range.s)}～${roc(b.range.e)}）`
-    + (b.approved ? '，天數為公司核定' : '，天數依年資估算') + `。<br>補休：加班換補休 ${r2(b.compEarn)} 小時、已休 ${r2(b.compUsed)}、簽核中 ${r2(b.compPend)}。`
-    + nextYearNote()
-    + '<br>數字有疑問請以行政的特休天數清冊為準。';
-  const y0 = new Date().getFullYear() + '-01-01';
-  const sum = {};
-  (DATA.records || []).filter(r => r.start_date >= y0).forEach(r => { sum[r.leave_type] = (sum[r.leave_type] || 0) + (r.hours != null ? num(r.hours) : num(r.days) * 8); });
-  const ks = Object.keys(sum);
-  $('st_sum').innerHTML = ks.length ? '<tr><th>假別</th><th class="n">時數</th><th class="n">天數</th></tr>'
-    + ks.map(k => `<tr><td>${esc(k)}</td><td class="n">${r2(sum[k])}</td><td class="n">${r2(sum[k] / 8)}</td></tr>`).join('')
-    : '<tr><td class="muted">今年還沒有請假紀錄</td></tr>';
-  const recs = (DATA.records || []).slice(0, 60);
-  $('st_rec').innerHTML = recs.length ? '<tr><th>日期</th><th>假別</th><th class="n">時數</th></tr>'
-    + recs.map(r => `<tr><td>${roc(r.start_date)}${r.end_date && r.end_date !== r.start_date ? '～' + roc(r.end_date) : ''}</td><td>${esc(r.leave_type)}</td><td class="n">${r2(r.hours != null ? num(r.hours) : num(r.days) * 8)}</td></tr>`).join('')
-    : '<tr><td class="muted">沒有紀錄</td></tr>';
+  if(!DATA || !DATA.ok) return;
+  const y = new Date().getFullYear();
+  $('st_wrap').innerHTML = stYearHtml(y) + stYearHtml(y + 1);
 }
+$('st_wrap').addEventListener('toggle', e => { const d = e.target; if(d && d.dataset && d.dataset.y) lsSet('lv_st_open_' + d.dataset.y, d.open ? '1' : '0'); }, true);
 
 // ---------------- 我要請假 ----------------
 $('f_type').innerHTML = LEAVE_TYPES.map(t => `<option>${t}</option>`).join('');
