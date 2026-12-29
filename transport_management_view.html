@@ -453,6 +453,7 @@
       <button data-tab="passes">通行證查詢</button>
       <button data-tab="trainings">人員証照及訓練</button>
       <button data-tab="permits">工作證名冊</button>
+      <button data-tab="fuelToll">運輸費用</button>
       <button data-tab="mileage">車輛里程統計</button>
       <button data-tab="workhour">工時統計</button>
       <button data-tab="contacts">通訊錄</button>
@@ -1142,11 +1143,12 @@
     <div class="card">
       <h2>新增 / 更新租賃</h2>
       <div class="form-grid">
-        <label>車號<input id="lf_plate" placeholder="例：HBD-1234"></label>
+        <label>車號<input id="lf_plate" placeholder="例：HBD-1234" list="leasePlateList" autocomplete="off"></label>
         <label>板架尺寸<input id="lf_vtype" list="trailerSizeList" placeholder="選車號會自動帶出" autocomplete="off">
         <span style="font-size:11px;font-weight:400;color:var(--text-3);">在這裡改會一併存回車輛主檔</span>
       </label>
-        <label>驗車到期日<input id="lf_exp" type="date"></label>
+        <label>驗車到期日<input id="lf_exp" type="date" readonly tabindex="-1" style="background:#f6f3ee;" title="由車輛證件效期自動帶出">
+        <span style="font-size:11px;font-weight:400;color:var(--text-3);">自動帶出；要改請到車輛證件效期</span></label>
         <label>承租方
           <select id="lf_lessee"></select>
           <span style="font-size:11px;font-weight:400;color:var(--text-3);">
@@ -1164,6 +1166,8 @@
         </label>
         <label>備註<input id="lf_notes" placeholder="選填"></label>
       </div>
+      <div id="lf_hint" style="margin:0 0 10px;font-size:13px;min-height:18px;"></div>
+      <datalist id="leasePlateList"></datalist>
       <button class="btn" id="lf_add">新增租賃紀錄</button>
     </div>
     <div class="card">
@@ -2292,10 +2296,14 @@
       <h2>加油量月統計</h2>
       <div class="muted" style="margin-bottom:10px;">選一台車，看它每月的加油量／金額／油耗趨勢，可快速看出異常波動（較上月變化超過±20%會標色提醒）。油耗＝該月行駛公里 ÷ 該月加油公升數；<strong>行駛公里是拿加油紀錄自己的月底油表相減算出來的</strong>，跟保養里程、車輛里程統計用的績效里程完全分開。上個月沒加油或油表沒填的月份顯示「—」。</div>
       <div class="form-grid" style="margin-bottom:10px;">
+        <label>車型
+          <select id="ff_stats_type"></select>
+        </label>
         <label>車號
           <select id="ff_stats_plate"></select>
         </label>
       </div>
+      <div class="muted" id="ff_stats_scope" style="margin:-4px 0 10px;"></div>
       <div style="position:relative;height:260px;margin-bottom:16px;">
         <canvas id="ffStatsChart"></canvas>
       </div>
@@ -2305,6 +2313,12 @@
           <tbody id="ffStatsBody"></tbody>
         </table>
       </div>
+      <div style="display:flex;align-items:center;gap:10px;margin:18px 0 8px;flex-wrap:wrap;">
+        <b>各車型每月加油量</b>
+        <select id="ff_ty_year" style="width:auto;"></select>
+        <select id="ff_ty_kind" style="width:auto;"><option value="liters">看公升數</option><option value="cost">看金額</option></select>
+      </div>
+      <div class="table-scroll"><table id="ffTypeYear" style="font-size:12.5px;white-space:nowrap;"></table></div>
     </div>
 
     <div class="card">
@@ -2335,10 +2349,14 @@
       <h2>通行費月統計</h2>
       <div class="muted" style="margin-bottom:10px;">選一台車，看它每月的通行費趨勢，可快速看出異常波動（較上月變化超過±20%會標色提醒）。</div>
       <div class="form-grid" style="margin-bottom:10px;">
+        <label>車型
+          <select id="tl_stats_type"></select>
+        </label>
         <label>車號
           <select id="tl_stats_plate"></select>
         </label>
       </div>
+      <div class="muted" id="tl_stats_scope" style="margin:-4px 0 10px;"></div>
       <div style="position:relative;height:260px;margin-bottom:16px;">
         <canvas id="tlStatsChart"></canvas>
       </div>
@@ -2348,6 +2366,11 @@
           <tbody id="tlStatsBody"></tbody>
         </table>
       </div>
+      <div style="display:flex;align-items:center;gap:10px;margin:18px 0 8px;flex-wrap:wrap;">
+        <b>各車型每月通行費（ETC）</b>
+        <select id="tl_ty_year" style="width:auto;"></select>
+      </div>
+      <div class="table-scroll"><table id="tlTypeYear" style="font-size:12.5px;white-space:nowrap;"></table></div>
     </div>
 
     <div class="card">
@@ -7103,7 +7126,47 @@ function renderNewStaffSelects(){
 
 let editingLeaseLocationId = null;
 let leaseLesseeFilterInit = false;
+// ===== 新增租賃：輸入車號就對板架清單（車輛主檔），帶出類型、尺寸、驗車到期 =====
+function leaseActiveOf(v){
+  return (STATE.leases || []).filter(l => l.status !== '已歸還' && (String(l.vehicle_id) === String(v.id) || normPlate(l.plate) === normPlate(v.plate)));
+}
+function leaseInspIso(v){
+  const d = vdLatest(v.id, '驗車'); const x = d ? String(d.expiry_date || '').slice(0,10) : '';
+  return /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : '';
+}
+function leasePlateCheck(commit){
+  const el = document.getElementById('lf_plate'), hint = document.getElementById('lf_hint');
+  if(!el || !hint) return null;
+  const raw = el.value.trim(), expEl = document.getElementById('lf_exp');
+  if(!raw){ hint.innerHTML = ''; if(expEl) expEl.value = ''; return null; }
+  const v = vehicleByPlate(raw);
+  if(!v){
+    if(expEl) expEl.value = '';
+    hint.innerHTML = `<span style="color:var(--red);font-weight:600;">✗ 板架清單找不到「${esc(raw)}」</span><span class="muted">　請確認車號，或先到「車輛管理」建檔</span>`;
+    return null;
+  }
+  if(commit && el.value !== v.plate) el.value = v.plate;
+  const exp = leaseInspIso(v);
+  if(expEl) expEl.value = exp;
+  const sz = document.getElementById('lf_vtype');
+  if(commit && sz && !sz.value) sz.value = v.trailer_size || '';
+  const act = leaseActiveOf(v);
+  const info = [v.vehicle_type, v.trailer_size, exp ? '驗車到期 ' + toROCDate(exp) : '驗車日期未填', v.current_location ? '位置 ' + v.current_location : '', isRetiredVehicle(v) ? '已退役' : '']
+    .filter(Boolean).map(esc).join('・');
+  let h;
+  if(v.vehicle_category !== '板架') h = `<span style="color:var(--amber);font-weight:600;">⚠ ${esc(v.plate)} 是「${esc(v.vehicle_category || '未分類')}」，不是板架</span>　<span class="muted">${info}</span>`;
+  else if(act.length) h = `<span style="color:var(--amber);font-weight:600;">⚠ ${esc(v.plate)} 已經在租賃清單（承租方：${esc(act.map(l => l.lessee_name || '').join('、'))}）</span>　<span class="muted">再新增會變成兩筆；要換承租方請先按該筆「退租」</span>`;
+  else h = `<span style="color:var(--green);font-weight:600;">✓ 板架清單有 ${esc(v.plate)}</span>　<span class="muted">${info}</span>`;
+  hint.innerHTML = h;
+  return v;
+}
+function renderLeasePlateList(){
+  const dl = document.getElementById('leasePlateList'); if(!dl) return;
+  dl.innerHTML = (STATE.vehicles || []).filter(v => v.vehicle_category === '板架' && !isRetiredVehicle(v))
+    .map(v => v.plate).filter(Boolean).sort().map(p => `<option value="${esc(p)}">`).join('');
+}
 function renderLeaseTable(){
+  renderLeasePlateList();
   if(!leaseLesseeFilterInit){
     const lessees = [...new Set(STATE.leases.map(l=>l.lessee_name).filter(Boolean))].sort();
     document.getElementById('lease_lessee_filter').innerHTML = '<option value="all">全部承租方</option>' +
@@ -18388,17 +18451,78 @@ function changePill(curr, prev, formatFn){
   return `<span class="pill ${cls}">${sign}${pct.toFixed(1)}%</span>`;
 }
 
+// ===== 加油量／通行費月統計：先選車型，再選單一車號或「整個車型合計」=====
+const FT_ALL = '__all__';
+function ftTypeOf(plate){
+  const v = (STATE.vehicles || []).find(x => x.plate === plate);
+  return (v && String(v.vehicle_type || '').trim()) || '未分類';
+}
+function ftFillTypePlate(prefix, rows){
+  const tSel = document.getElementById(prefix + '_stats_type'), pSel = document.getElementById(prefix + '_stats_plate');
+  if(!tSel || !pSel) return;
+  const plates = [...new Set(rows.map(r => r.plate).filter(Boolean))];
+  const types = [...new Set(plates.map(ftTypeOf))].sort((a,b) => (a === '未分類') - (b === '未分類') || a.localeCompare(b));
+  const tCur = tSel.value, pCur = pSel.value;
+  tSel.innerHTML = `<option value="${FT_ALL}">全部車型</option>` + types.map(t => `<option value="${esc(t)}">${esc(t)}（${plates.filter(p => ftTypeOf(p) === t).length} 台）</option>`).join('');
+  if(tCur && [...tSel.options].some(o => o.value === tCur)) tSel.value = tCur;
+  const ty = tSel.value;
+  const inType = plates.filter(p => ty === FT_ALL || ftTypeOf(p) === ty).sort();
+  pSel.innerHTML = `<option value="${FT_ALL}">【${ty === FT_ALL ? '全部車輛' : esc(ty)}合計】</option>` + inType.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
+  if(pCur && [...pSel.options].some(o => o.value === pCur)) pSel.value = pCur;
+}
+// 目前選到的範圍：{ single: 車號或 null, plates: Set, label }
+function ftScope(prefix, rows){
+  const ty = (document.getElementById(prefix + '_stats_type') || {}).value || FT_ALL;
+  const pv = (document.getElementById(prefix + '_stats_plate') || {}).value || FT_ALL;
+  if(pv !== FT_ALL) return { single: pv, plates: new Set([pv]), label: pv + '（' + ftTypeOf(pv) + '）' };
+  const plates = new Set(rows.map(r => r.plate).filter(p => p && (ty === FT_ALL || ftTypeOf(p) === ty)));
+  return { single: null, plates, label: (ty === FT_ALL ? '全部車輛' : ty) + ' 合計（' + plates.size + ' 台）' };
+}
+function ftYearOptions(id, rows, dateKey){
+  const el = document.getElementById(id); if(!el) return;
+  const cur = el.value, thisY = parseInt(todayISO().slice(0,4), 10);
+  const ys = [...new Set(rows.map(r => parseInt(String(r[dateKey] || '').slice(0,4), 10)).filter(y => y > 1911))];
+  if(!ys.includes(thisY)) ys.push(thisY);
+  ys.sort((a,b) => b - a);
+  el.innerHTML = ys.map(y => `<option value="${y}">${y - 1911} 年（${y}）</option>`).join('');
+  el.value = cur && ys.includes(Number(cur)) ? cur : String(thisY);
+}
+// 車型 × 月份 的年度彙總表
+function ftTypeYearHtml(rows, dateKey, valFn, year, fmt, unit){
+  const types = {}, tot = Array(13).fill(0);
+  rows.forEach(r => {
+    const d = String(r[dateKey] || ''); if(d.slice(0,4) !== String(year)) return;
+    const m = parseInt(d.slice(5,7), 10); if(!m) return;
+    const t = ftTypeOf(r.plate), v = valFn(r);
+    types[t] = types[t] || { m: Array(13).fill(0), plates: new Set() };
+    types[t].m[m] += v; types[t].m[0] += v; types[t].plates.add(r.plate);
+    tot[m] += v; tot[0] += v;
+  });
+  const ks = Object.keys(types).sort((a,b) => types[b].m[0] - types[a].m[0]);
+  if(!ks.length) return `<tr><td class="empty">${year - 1911} 年沒有資料</td></tr>`;
+  const cell = v => v ? fmt(v) : '<span class="muted">—</span>';
+  return `<thead><tr><th>車型</th>${Array.from({length:12}, (_,i) => `<th style="text-align:right;">${i+1}月</th>`).join('')}<th style="text-align:right;">全年${unit}</th><th style="text-align:right;">占比</th></tr></thead><tbody>`
+    + ks.map(t => `<tr><td style="white-space:nowrap;">${esc(t)} <span class="muted">${types[t].plates.size} 台</span></td>${types[t].m.slice(1).map(v => `<td style="text-align:right;">${cell(v)}</td>`).join('')}<td style="text-align:right;"><b>${cell(types[t].m[0])}</b></td><td style="text-align:right;">${tot[0] ? (types[t].m[0] / tot[0] * 100).toFixed(1) + '%' : ''}</td></tr>`).join('')
+    + `<tr style="background:#faf7f2;"><td><b>合計</b></td>${tot.slice(1).map(v => `<td style="text-align:right;"><b>${cell(v)}</b></td>`).join('')}<td style="text-align:right;"><b>${cell(tot[0])}</b></td><td></td></tr></tbody>`;
+}
+function renderFfTypeYear(){
+  const el = document.getElementById('ffTypeYear'); if(!el) return;
+  const y = (document.getElementById('ff_ty_year') || {}).value || todayISO().slice(0,4);
+  const kind = (document.getElementById('ff_ty_kind') || {}).value || 'liters';
+  el.innerHTML = kind === 'cost'
+    ? ftTypeYearHtml(STATE.fuelLogs, 'fuel_date', f => Number(f.cost) || 0, y, v => '$' + Math.round(v).toLocaleString(), '金額')
+    : ftTypeYearHtml(STATE.fuelLogs, 'fuel_date', f => Number(f.liters) || 0, y, v => Math.round(v).toLocaleString(), '公升');
+}
+function renderTlTypeYear(){
+  const el = document.getElementById('tlTypeYear'); if(!el) return;
+  const y = (document.getElementById('tl_ty_year') || {}).value || todayISO().slice(0,4);
+  el.innerHTML = ftTypeYearHtml(STATE.adminTolls, 'toll_date', t => Number(t.amount) || 0, y, v => '$' + Math.round(v).toLocaleString(), '金額');
+}
 function renderStatsVehicleSelects(){
-  const fuelPlates = [...new Set(STATE.fuelLogs.map(f=>f.plate))].sort();
-  const tollPlates = [...new Set(STATE.adminTolls.map(t=>t.plate))].sort();
-  const ffSel = document.getElementById('ff_stats_plate');
-  const tlSel = document.getElementById('tl_stats_plate');
-  const ffCurrent = ffSel.value;
-  const tlCurrent = tlSel.value;
-  ffSel.innerHTML = fuelPlates.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
-  tlSel.innerHTML = tollPlates.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
-  if(fuelPlates.includes(ffCurrent)) ffSel.value = ffCurrent;
-  if(tollPlates.includes(tlCurrent)) tlSel.value = tlCurrent;
+  ftFillTypePlate('ff', STATE.fuelLogs);
+  ftFillTypePlate('tl', STATE.adminTolls);
+  ftYearOptions('ff_ty_year', STATE.fuelLogs, 'fuel_date');
+  ftYearOptions('tl_ty_year', STATE.adminTolls, 'toll_date');
 }
 
 // 該車該月的行駛公里，來源是【加油紀錄自己的月底油表】。
@@ -18446,25 +18570,32 @@ let ffChartInstance = null;
 let tlChartInstance = null;
 
 function renderFfStats(){
-  const plate = document.getElementById('ff_stats_plate').value;
-  const byMonth = {};
+  const sc = ftScope('ff', STATE.fuelLogs), plate = sc.single;
+  const byMonth = {}, plM = {};
   STATE.fuelLogs.forEach(f => {
-    if(!f.fuel_date || f.plate !== plate) return;
+    if(!f.fuel_date || !sc.plates.has(f.plate)) return;
     const month = f.fuel_date.slice(0,7);
     byMonth[month] = byMonth[month] || {count:0, liters:0, cost:0};
     byMonth[month].count += 1;
-    byMonth[month].liters += f.liters||0;
-    byMonth[month].cost += f.cost||0;
+    byMonth[month].liters += Number(f.liters)||0;
+    byMonth[month].cost += Number(f.cost)||0;
+    const k = month + '|' + f.plate; plM[k] = (plM[k] || 0) + (Number(f.liters)||0);
   });
+  // 合計模式的公里數：各車算得出來的月公里相加；油耗只拿「算得出公里的車」的公升數來除
+  const kmAgg = m => { let km = 0, lit = 0, n = 0;
+    sc.plates.forEach(p => { const x = monthlyKmOf(p, m); if(x && x <= 20000){ km += x; lit += plM[m + '|' + p] || 0; n++; } });
+    return n ? { km, lit } : null; };
+  { const el = document.getElementById('ff_stats_scope'); if(el) el.textContent = '目前看：' + sc.label + (plate ? '' : '；行駛公里與油耗只加總油表算得出來的車（單月超過 2 萬公里的視為油表打錯，不列入）'); }
   const months = Object.keys(byMonth).sort().reverse();
   document.getElementById('ffStatsBody').innerHTML = months.map((m,i) => {
     const cur = byMonth[m];
     const prevMonth = months[i+1];
     const prev = prevMonth ? byMonth[prevMonth] : null;
     const avgPrice = cur.liters ? (cur.cost / cur.liters) : 0;
-    const km = monthlyKmOf(plate, m);
-    const kmpl = (km && cur.liters) ? (km / cur.liters) : null;
-    const costPerKm = (km && cur.cost) ? (cur.cost / km) : null;
+    const ka = plate ? null : kmAgg(m);
+    const km = plate ? monthlyKmOf(plate, m) : (ka ? ka.km : null);
+    const kmpl = plate ? ((km && cur.liters) ? (km / cur.liters) : null) : (ka && ka.lit ? ka.km / ka.lit : null);
+    const costPerKm = (km && cur.cost && (plate || (ka && ka.lit === cur.liters))) ? (cur.cost / km) : null;
     return `<tr>
       <td>${esc(m)}</td>
       <td>${cur.count}</td>
@@ -18472,12 +18603,13 @@ function renderFfStats(){
       <td>$${cur.cost.toFixed(0)}</td>
       <td>$${avgPrice.toFixed(2)}</td>
       <td>${km === null ? '<span class="muted">—</span>' : km.toLocaleString()}</td>
-      <td>${kmpl === null ? '<span class="muted">—</span>' : `<span class="pill ${fuelEffCls(kmpl, plate)}">${kmpl.toFixed(2)}</span>`}</td>
+      <td>${kmpl === null ? '<span class="muted">—</span>' : `<span class="pill ${plate ? fuelEffCls(kmpl, plate) : 'gray'}">${kmpl.toFixed(2)}</span>`}</td>
       <td>${costPerKm === null ? '<span class="muted">—</span>' : '$'+costPerKm.toFixed(2)}</td>
       <td>${changePill(cur.liters, prev?prev.liters:null)}</td>
       <td>${changePill(cur.cost, prev?prev.cost:null)}</td>
     </tr>`;
-  }).join('') || `<tr><td colspan="10" class="empty">這台車尚無加油資料</td></tr>`;
+  }).join('') || `<tr><td colspan="10" class="empty">${plate ? '這台車' : '這個範圍'}尚無加油資料</td></tr>`;
+  renderFfTypeYear();
 
   const chronoMonths = months.slice().reverse();
   const ctx = document.getElementById('ffStatsChart');
@@ -18506,15 +18638,16 @@ function renderFfStats(){
 }
 
 function renderTlStats(){
-  const plate = document.getElementById('tl_stats_plate').value;
+  const sc = ftScope('tl', STATE.adminTolls), plate = sc.single;
   const byMonth = {};
   STATE.adminTolls.forEach(t => {
-    if(!t.toll_date || t.plate !== plate) return;
+    if(!t.toll_date || !sc.plates.has(t.plate)) return;
     const month = t.toll_date.slice(0,7);
     byMonth[month] = byMonth[month] || {count:0, amount:0};
     byMonth[month].count += 1;
-    byMonth[month].amount += t.amount||0;
+    byMonth[month].amount += Number(t.amount)||0;
   });
+  { const el = document.getElementById('tl_stats_scope'); if(el) el.textContent = '目前看：' + sc.label + (plate ? '' : '；「次數」是有通行費的車數（每台每月一筆）'); }
   const months = Object.keys(byMonth).sort().reverse();
   document.getElementById('tlStatsBody').innerHTML = months.map((m,i) => {
     const cur = byMonth[m];
@@ -18528,7 +18661,8 @@ function renderTlStats(){
       <td>$${avgPerTx.toFixed(0)}</td>
       <td>${changePill(cur.amount, prev?prev.amount:null)}</td>
     </tr>`;
-  }).join('') || `<tr><td colspan="5" class="empty">這台車尚無通行費資料</td></tr>`;
+  }).join('') || `<tr><td colspan="5" class="empty">${plate ? '這台車' : '這個範圍'}尚無通行費資料</td></tr>`;
+  renderTlTypeYear();
 
   const chronoMonths = months.slice().reverse();
   const ctx = document.getElementById('tlStatsChart');
@@ -24586,6 +24720,11 @@ document.getElementById('ffTableBody').addEventListener('click', async (e) => {
 document.getElementById('tl_search').addEventListener('input', renderTlTable);
 document.getElementById('ff_stats_plate').addEventListener('change', renderFfStats);
 document.getElementById('tl_stats_plate').addEventListener('change', renderTlStats);
+document.getElementById('ff_stats_type').addEventListener('change', () => { document.getElementById('ff_stats_plate').value = FT_ALL; renderStatsVehicleSelects(); renderFfStats(); });
+document.getElementById('tl_stats_type').addEventListener('change', () => { document.getElementById('tl_stats_plate').value = FT_ALL; renderStatsVehicleSelects(); renderTlStats(); });
+document.getElementById('ff_ty_year').addEventListener('change', renderFfTypeYear);
+document.getElementById('ff_ty_kind').addEventListener('change', renderFfTypeYear);
+document.getElementById('tl_ty_year').addEventListener('change', renderTlTypeYear);
 
 // 尿素現在有兩個地方會寫：這個儀表板，還有司機用的免登入單頁 urea_log.html。
 // saveState 存檔時會刪掉陣列裡沒有的 id，所以動手改之前一定要先把雲端最新的抓回來，
@@ -25296,12 +25435,17 @@ function fillLeaseTrailerSize(){
 }
 {
   const _lp = document.getElementById('lf_plate');
-  if(_lp){ _lp.addEventListener('change', fillLeaseTrailerSize); _lp.addEventListener('blur', fillLeaseTrailerSize); }
+  if(_lp){ _lp.addEventListener('change', fillLeaseTrailerSize); _lp.addEventListener('blur', fillLeaseTrailerSize);
+    _lp.addEventListener('input', () => leasePlateCheck(false)); _lp.addEventListener('change', () => leasePlateCheck(true)); }
 }
 
 document.getElementById('lf_add').addEventListener('click', async () => {
-  const plate = document.getElementById('lf_plate').value.trim();
-  if(!plate){ alert('請輸入車號'); return; }
+  if(!document.getElementById('lf_plate').value.trim()){ alert('請輸入車號'); return; }
+  const _lfV = leasePlateCheck(true);
+  if(!_lfV){ alert('板架清單找不到這個車號，請先到「車輛管理」建檔'); return; }
+  if(_lfV.vehicle_category !== '板架' && !confirm(_lfV.plate + ' 不是板架（' + (_lfV.vehicle_category || '未分類') + '），確定要加入租賃清單？')) return;
+  if(leaseActiveOf(_lfV).length && !confirm(_lfV.plate + ' 已經在租賃清單，確定還要再新增一筆？')) return;
+  const plate = _lfV.plate;
   let lesseeSel = document.getElementById('lf_lessee');
   let lesseeId = lesseeSel.value;
   let lesseeName;
@@ -25320,8 +25464,8 @@ document.getElementById('lf_add').addEventListener('click', async () => {
   }
   STATE.leases.push({
     id: nextId(STATE.leases),
-    plate, vehicle_id: plateToVehicleId(plate), vtype: document.getElementById('lf_vtype').value.trim(),
-    inspection_expiry: document.getElementById('lf_exp').value || null,
+    plate, vehicle_id: _lfV.id, vtype: _lfV.vehicle_type || '',
+    inspection_expiry: (vdLatest(_lfV.id, '驗車') || {}).expiry_date || null,
     lessee_id: lesseeId, lessee_name: lesseeName,
     status: document.getElementById('lf_status').value,
     dispatch_mode: (document.getElementById('lf_dispatch') || {}).value || '承租方自調',
@@ -25337,6 +25481,7 @@ document.getElementById('lf_add').addEventListener('click', async () => {
     refreshTrailerSizeList();
   }
   ['lf_plate','lf_vtype','lf_exp','lf_notes'].forEach(id=>document.getElementById(id).value='');
+  { const _h = document.getElementById('lf_hint'); if(_h) _h.innerHTML = ''; }
   renderAll();
 });
 
