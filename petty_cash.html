@@ -206,6 +206,7 @@
     #printArea{position:absolute;left:0;top:0;width:100%;padding:40px;}
     .no-print{display:none !important;}
   }
+  td.eno{white-space:nowrap;font-variant-numeric:tabular-nums;color:#6b4a1e;font-size:12.5px;}
 </style>
 
 <style>
@@ -337,7 +338,7 @@
     <h2>最近 30 筆</h2>
     <div class="table-scroll">
       <table>
-        <thead><tr><th>日期</th><th>科目</th><th>摘要</th><th class="num">收入</th><th class="num">支出</th><th class="num">餘額</th><th>領款人</th><th>狀態</th><th></th></tr></thead>
+        <thead><tr><th>編號</th><th>日期</th><th>科目</th><th>摘要</th><th class="num">收入</th><th class="num">支出</th><th class="num">餘額</th><th>領款人</th><th>狀態</th><th></th></tr></thead>
         <tbody id="pcRecent"></tbody>
       </table>
     </div>
@@ -357,7 +358,7 @@
     <div class="stat-row" id="moStats"></div>
     <div class="table-scroll">
       <table>
-        <thead><tr><th>#</th><th>日期</th><th>科目</th><th>摘要</th><th class="num">收入</th><th class="num">支出</th><th class="num">餘額</th><th>領款人</th><th>狀態</th><th></th></tr></thead>
+        <thead><tr><th>#</th><th>編號</th><th>日期</th><th>科目</th><th>摘要</th><th class="num">收入</th><th class="num">支出</th><th class="num">餘額</th><th>領款人</th><th>狀態</th><th></th></tr></thead>
         <tbody id="moBody"></tbody>
       </table>
     </div>
@@ -448,7 +449,7 @@
       <table>
         <thead><tr>
           <th style="width:38px;"><input type="checkbox" id="wg_ckall" style="width:16px;height:16px;"></th>
-          <th>記帳日</th><th>類別</th><th>費用日</th><th>司機</th><th>磅場／檢驗廠</th><th>車號</th><th>摘要</th>
+          <th>編號</th><th>記帳日</th><th>類別</th><th>費用日</th><th>司機</th><th>磅場／檢驗廠</th><th>車號</th><th>摘要</th>
           <th class="num">代墊金額</th><th>結清</th><th></th>
         </tr></thead>
         <tbody id="wgDetail"></tbody>
@@ -516,7 +517,7 @@
     <h2>撥補紀錄</h2>
     <div class="table-scroll">
       <table>
-        <thead><tr><th>日期</th><th>科目</th><th>摘要</th><th class="num">金額</th><th>會計傳票</th><th></th></tr></thead>
+        <thead><tr><th>編號</th><th>日期</th><th>科目</th><th>摘要</th><th class="num">金額</th><th>會計傳票</th><th></th></tr></thead>
         <tbody id="rfBody"></tbody>
       </table>
     </div>
@@ -557,6 +558,7 @@
       <label>期初日<input type="date" id="sb_odate"></label>
       <label>期初餘額<input type="number" id="sb_obal" step="1"></label>
       <label>定額（撥補補到多少）<input type="number" id="sb_target" step="1" placeholder="可留空"></label>
+      <label>編號字頭（116 年起，例：D）<input type="text" id="sb_prefix" maxlength="3" placeholder="空白＝不編號" style="text-transform:uppercase;"></label>
       <label class="inline" style="align-self:end;"><input type="checkbox" id="sb_show"> 在會計系統顯示餘額</label>
       <label style="grid-column:span 2;">備註<input type="text" id="sb_notes"></label>
       <div id="sb_keeper_hist" style="grid-column:1/-1;font-size:12.5px;color:#6b6357;"></div>
@@ -593,7 +595,7 @@
 <!-- 編輯視窗 -->
 <div class="modal-backdrop" id="editModal">
   <div class="modal-box">
-    <h3>修改這一筆</h3>
+    <h3>修改這一筆<span id="em_no" style="margin-left:10px;font-size:14px;color:#9d6d2f;"></span></h3>
     <div class="form-grid">
       <label>日期<input type="date" id="em_date"></label>
       <label>收支<select id="em_dir"><option>支出</option><option>收入</option></select></label>
@@ -1050,6 +1052,7 @@ function rowHtml(e, withSeq, idx){
   const auto = e.auto_balance ? ' <span class="pill gray">自動平衡</span>' : '';
   return '<tr' + (e.status === '已作廢' ? ' style="opacity:.5;"' : '') + '>' +
     (withSeq ? '<td>' + idx + '</td>' : '') +
+    '<td class="eno">' + esc(e.entry_no || '') + '</td>' +
     '<td>' + toROC(e.entry_date) + '</td>' +
     '<td>' + esc(e.subject_name) + '</td>' +
     '<td>' + esc(e.memo) + auto + weighTag(e) + '</td>' +
@@ -1063,7 +1066,7 @@ function rowHtml(e, withSeq, idx){
 function renderRecent(){
   const all = withRunning().reverse().slice(0, 30);
   $('pcRecent').innerHTML = all.length ? all.map(e => rowHtml(e, false, 0)).join('')
-    : '<tr><td colspan="9" class="muted">還沒有資料。</td></tr>';
+    : '<tr><td colspan="10" class="muted">還沒有資料。</td></tr>';
 }
 
 // ---------- 司機代墊費用（磅費／驗車／驗板／其他） ----------
@@ -1249,6 +1252,7 @@ function renderWeigh(){
       : '<span class="pill green">' + mdOnly(e.settle_date) + ' 結清</span>';
     return '<tr' + (done ? ' style="background:#fbfaf8;"' : '') + '>' +
       '<td>' + (done ? '' : '<input type="checkbox" class="wg-ck" data-pe="' + e.pe_id + '"' + (WG_SEL[e.pe_id] ? ' checked' : '') + ' style="width:16px;height:16px;">') + '</td>' +
+      '<td class="eno">' + esc(e.entry_no || '') + '</td>' +
       '<td>' + toROC(e.entry_date) + '</td>' +
       '<td><span class="pill gray">' + esc(advType(e)) + '</span></td>' +
       '<td>' + (e.weigh_date ? toROC(e.weigh_date) : '<span class="muted">—</span>') + '</td>' +
@@ -1262,7 +1266,7 @@ function renderWeigh(){
         (inBatch ? ' <button class="btn ghost tiny" data-unsettle="' + esc(e.settle_batch) + '">取消</button>' : '') +
         (isCashPaid(e) ? ' <button class="btn ghost tiny" data-uncash="' + e.pe_id + '">改回待匯款</button>' : '') +
       '</td></tr>';
-  }).join('') : '<tr><td colspan="11" class="muted">'
+  }).join('') : '<tr><td colspan="12" class="muted">'
     + (wgOpenOnly() ? '這個區間沒有還沒結清的代墊費用。（把上面的「只看還沒結清的」取消勾選，就看得到結清過的）'
                     : '這個區間沒有代墊費用紀錄。') + '</td></tr>';
   if($('wg_ckall')) $('wg_ckall').checked = false;
@@ -1598,7 +1602,7 @@ function monthRows(){
   return all.filter(e => {
     if(!showAll && m && String(e.entry_date).slice(0,7) !== m) return false;
     if(kw){
-      const hay = [e.subject_name, e.memo, e.payee, e.purpose].join(' ');
+      const hay = [e.entry_no, e.subject_name, e.memo, e.payee, e.purpose].join(' ');
       if(hay.indexOf(kw) < 0) return false;
     }
     return true;
@@ -1618,7 +1622,7 @@ function renderMonth(){
     '<div class="stat-card ' + (end < 0 ? 'red' : '') + '"><div class="n">' + fmt(end) + '</div><div class="l">期末餘額</div></div>' +
     '<div class="stat-card"><div class="n">' + live.length + '</div><div class="l">筆數</div></div>';
   $('moBody').innerHTML = rows.length ? rows.map((e,i) => rowHtml(e, true, i+1)).join('')
-    : '<tr><td colspan="10" class="muted">這個區間沒有資料。</td></tr>';
+    : '<tr><td colspan="11" class="muted">這個區間沒有資料。</td></tr>';
   // 科目分析
   const agg = {};
   live.forEach(e => {
@@ -1709,11 +1713,11 @@ function renderRefill(){
   $('rf_gap').textContent = t ? (t - bal > 0 ? 'NT$ ' + fmt(t - bal) : '已達定額') : '（未設定定額）';
   const list = ledgerEntries().filter(e => e.direction === '收入').sort((a,b) => String(b.entry_date).localeCompare(String(a.entry_date)));
   $('rfBody').innerHTML = list.length ? list.map(e =>
-    '<tr' + (e.status === '已作廢' ? ' style="opacity:.5;"' : '') + '><td>' + toROC(e.entry_date) + '</td><td>' + esc(e.subject_name) + '</td><td>' + esc(e.memo) +
+    '<tr' + (e.status === '已作廢' ? ' style="opacity:.5;"' : '') + '><td class="eno">' + esc(e.entry_no || '') + '</td><td>' + toROC(e.entry_date) + '</td><td>' + esc(e.subject_name) + '</td><td>' + esc(e.memo) +
     (e.auto_balance ? ' <span class="pill gray">自動平衡</span>' : '') + '</td><td class="num">' + fmt(e.amount) + '</td>' +
     '<td>' + (e.acc_entry_id ? '#' + e.acc_entry_id : '—') + '</td>' +
     '<td><button class="btn ghost tiny" data-edit="' + e.pe_id + '">修改</button></td></tr>').join('')
-    : '<tr><td colspan="6" class="muted">還沒有撥補紀錄。</td></tr>';
+    : '<tr><td colspan="7" class="muted">還沒有撥補紀錄。</td></tr>';
 }
 
 // ---------- 對帳單 ----------
@@ -1758,13 +1762,13 @@ function buildStatement(){
   }
   if($('stm_detail').checked){
     h += '<div style="font-weight:700;margin:8px 0;">明細</div>' +
-         '<table style="width:100%;"><thead><tr><th>#</th><th>日期</th><th>科目</th><th>摘要</th><th class="num">收入</th><th class="num">支出</th><th class="num">餘額</th><th>領款人</th></tr></thead><tbody>' +
+         '<table style="width:100%;"><thead><tr><th>#</th><th>編號</th><th>日期</th><th>科目</th><th>摘要</th><th class="num">收入</th><th class="num">支出</th><th class="num">餘額</th><th>領款人</th></tr></thead><tbody>' +
          (inRange.length ? inRange.map((e,i) =>
-           '<tr' + (e.status === '已作廢' ? ' style="opacity:.5;text-decoration:line-through;"' : '') + '><td>' + (i+1) + '</td><td>' + toROC(e.entry_date) + '</td><td>' + esc(e.subject_name) + '</td><td>' + esc(e.memo) + '</td>' +
+           '<tr' + (e.status === '已作廢' ? ' style="opacity:.5;text-decoration:line-through;"' : '') + '><td>' + (i+1) + '</td><td style="white-space:nowrap;">' + esc(e.entry_no || '') + '</td><td>' + toROC(e.entry_date) + '</td><td>' + esc(e.subject_name) + '</td><td>' + esc(e.memo) + '</td>' +
            '<td class="num">' + (e.direction === '收入' ? fmt(e.amount) : '') + '</td>' +
            '<td class="num">' + (e.direction === '支出' ? fmt(e.amount) : '') + '</td>' +
            '<td class="num">' + fmt(e._run) + '</td><td>' + esc(e.payee) + '</td></tr>').join('')
-          : '<tr><td colspan="8" class="muted">這個區間沒有明細。</td></tr>') + '</tbody></table>';
+          : '<tr><td colspan="9" class="muted">這個區間沒有明細。</td></tr>') + '</tbody></table>';
   }
   h += '<div style="margin-top:34px;display:flex;gap:60px;font-size:13px;">' +
        '<div>製表：____________________</div><div>覆核：____________________</div><div>' + esc(bk.company_name) + ' 簽收：____________________</div></div>';
@@ -1843,6 +1847,7 @@ function fillBookForm(){
   $('sb_obal').value = b.opening_balance == null ? '' : b.opening_balance;
   $('sb_target').value = b.target_balance == null ? '' : b.target_balance;
   $('sb_show').checked = b.show_in_accounting !== false;
+  if($('sb_prefix')) $('sb_prefix').value = b.entry_prefix || '';
   $('sb_notes').value = b.notes || '';
 }
 function renderSubjectTable(){
@@ -1871,6 +1876,7 @@ let EM_OLD_AMOUNT = null, EM_OLD_WEIGH = null;
 function openEdit(id){
   const e = STATE.entries.find(x => x.pe_id === id); if(!e) return;
   EDIT_ID = id;
+  if($('em_no')) $('em_no').textContent = e.entry_no ? '編號 ' + e.entry_no : '';
   $('em_date').value = String(e.entry_date).slice(0,10);
   $('em_dir').value = e.direction;
   fillEditSubjects(e.direction, e.subject_name);
@@ -1972,7 +1978,7 @@ function wire(){
       WEIGH_TOUCHED = false;
       renderWeigh();
       renderBalanceCard(); renderRecent(); renderMonth(); renderRefill(); renderSubjectTable();
-      msg.textContent = '已記入，餘額 NT$ ' + fmt(calcBalance());
+      msg.textContent = '已記入' + (saved && saved.entry_no ? '（編號 ' + saved.entry_no + '）' : '') + '，餘額 NT$ ' + fmt(calcBalance());
     }catch(e){ msg.textContent = '失敗：' + e.message; }
   };
   document.body.addEventListener('click', ev => {
@@ -2373,7 +2379,7 @@ function wire(){
 
   ['mo_month','mo_all','mo_search'].forEach(id => { $(id).oninput = renderMonth; $(id).onchange = renderMonth; });
   $('mo_csv').onclick = () => {
-    const rows = monthRows().map((e,i) => [i+1, toROC(e.entry_date), e.subject_name, e.memo,
+    const rows = monthRows().map((e,i) => [i+1, e.entry_no || '', toROC(e.entry_date), e.subject_name, e.memo,
       e.direction === '收入' ? num(e.amount) : '', e.direction === '支出' ? num(e.amount) : '',
       e._run, e.payee, e.status]);
     download('零用金明細_' + (CUR_BOOK ? CUR_BOOK.book_name : '') + '_' + ($('mo_all').checked ? '全部' : $('mo_month').value) + '.csv',
@@ -2430,13 +2436,13 @@ function wire(){
   };
   $('stm_csv').onclick = () => {
     const r = buildStatement(); if(!r) return;
-    const rows = r.rows.map((e,i) => [i+1, toROC(e.entry_date), e.subject_name, e.memo,
+    const rows = r.rows.map((e,i) => [i+1, e.entry_no || '', toROC(e.entry_date), e.subject_name, e.memo,
       e.direction === '收入' ? num(e.amount) : '', e.direction === '支出' ? num(e.amount) : '', e._run, e.payee, e.status]);
-    rows.push([]); rows.push(['', '期初餘額', '', '', '', '', r.open, '', '']);
-    rows.push(['', '本期收入', '', '', '', '', r.inc, '', '']);
-    rows.push(['', '本期支出', '', '', '', '', r.exp, '', '']);
-    rows.push(['', '期末餘額', '', '', '', '', r.end, '', '']);
-    rows.push(['', '記錄人', r.keeper || '', '', '', '', '', '', '']);
+    rows.push([]); rows.push(['', '', '期初餘額', '', '', '', '', r.open, '', '']);
+    rows.push(['', '', '本期收入', '', '', '', '', r.inc, '', '']);
+    rows.push(['', '', '本期支出', '', '', '', '', r.exp, '', '']);
+    rows.push(['', '', '期末餘額', '', '', '', '', r.end, '', '']);
+    rows.push(['', '', '記錄人', r.keeper || '', '', '', '', '', '', '']);
     download('零用金對帳單_' + r.bk.book_name + '_' + r.from + '_' + r.to + '.csv',
       csvLines(['#','日期','科目','摘要','收入','支出','餘額','領款人','狀態'], rows));
   };
@@ -2457,6 +2463,9 @@ function wire(){
         target_balance: $('sb_target').value === '' ? null : num($('sb_target').value),
         show_in_accounting: $('sb_show').checked, notes: $('sb_notes').value || null
       };
+      // 編號字頭（SQL_317）：只有改了才送，沒跑 SQL_317 的時候不會因為這個欄位存不進去
+      if($('sb_prefix')){ const pf = $('sb_prefix').value.trim().toUpperCase() || null;
+        if(pf !== (CUR_BOOK.entry_prefix || null)) patch.entry_prefix = pf; }
       if(!patch.book_name || !patch.company_name) throw new Error('帳本名稱與公司全名不能空白');
       // 記錄人換人 → 記一筆交接（交接日不填就是今天）
       const oldK = String(CUR_BOOK.keeper || '').trim(), newK = String(patch.keeper || '').trim();
