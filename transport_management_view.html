@@ -26961,7 +26961,9 @@ document.getElementById('equipModalBody').addEventListener('change', async (e) =
   const t = STATE.equipmentTypes.find(x => x.id === rec.type_id);
   const size = sizeOfStockItem(itemId);
   rec.stock_item_id = itemId;
-  rec.item_detail = (t ? t.name : '') + (size ? ' ' + size : '');
+  // 尺寸會從品項自動顯示成小標籤，原本的說明（例如「115年度領用」）一律保留；
+  // 以前補選尺寸會把細節整段換成「品名＋尺寸」，115/10 台南的年度領用就是這樣被洗掉的。
+  if(!String(rec.item_detail || '').trim()) rec.item_detail = (t ? t.name : '') + (size ? ' ' + size : '');
   // 這是補登舊資料的尺寸，當初領用本來就沒扣過庫存，所以這裡也不產生庫存異動
   await saveState('employee_equipment', STATE.employeeEquipment, true);
   renderEquipModalBody();
