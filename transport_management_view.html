@@ -424,6 +424,38 @@
 }
   /* 輪胎作業單登錄窗口已拿掉，歷史裡的「修改」沒地方填，一起藏起來 */
   [data-ts-edit]{ display:none !important; }
+
+  /* ===== 加油量月統計：勾選車輛（合計看／並排比較）===== */
+  .fa-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 6px;}
+  .fa-seg{display:inline-flex;background:#f1efeb;border-radius:12px;padding:3px;}
+  .fa-seg button{border:0;background:none;padding:7px 16px;border-radius:9px;font-size:13.5px;color:var(--text-2);cursor:pointer;font-family:inherit;box-shadow:none;}
+  .fa-seg button.on{background:#fff;color:var(--navy);font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.08);}
+  .fa-picker{border:1px solid rgba(13,27,44,.1);border-radius:14px;padding:4px 14px;margin-top:8px;background:rgba(255,255,255,.7);}
+  .fa-grp{display:flex;gap:12px;padding:9px 0;border-bottom:1px dashed rgba(13,27,44,.12);align-items:flex-start;}
+  .fa-grp:last-child{border-bottom:0;}
+  .fa-grp-h{width:170px;flex:0 0 170px;display:flex !important;flex-direction:row !important;align-items:center;gap:8px !important;font-weight:700;font-size:13px;padding-top:5px;cursor:pointer;user-select:none;color:var(--text) !important;}
+  .fa-grp-h input{width:16px !important;height:16px;margin:0;accent-color:#9d6d2f;}
+  .fa-grp-h span{font-weight:400;color:var(--text-3);font-size:12px;}
+  .fa-chips{display:flex;flex-wrap:wrap;gap:7px;}
+  .fa-chip{border:1px solid #ddd3c4;background:#fff;border-radius:99px;padding:5px 12px;font-size:12.5px;cursor:pointer;user-select:none;display:inline-flex;align-items:center;gap:6px;font-family:inherit;color:var(--text);box-shadow:none;}
+  .fa-chip small{color:var(--text-3);font-size:11px;}
+  .fa-chip.on{background:var(--navy);border-color:var(--navy);color:#fff;}
+  .fa-chip.on small{color:#c9d3df;}
+  .fa-chip .fa-dot{width:9px;height:9px;border-radius:50%;display:none;}
+  .fa-chip.on .fa-dot{display:inline-block;}
+  .fa-chip.sold{opacity:.55;}
+  .fa-selsum{margin-top:8px;font-size:12.5px;color:var(--text-2);}
+  .fa-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:8px 0 14px;}
+  .fa-tile{background:#fbf8f3;border:1px solid rgba(13,27,44,.08);border-radius:14px;padding:12px 14px;}
+  .fa-tile b{display:block;font-size:21px;color:var(--navy);}
+  .fa-tile span{font-size:12px;color:var(--text-2);}
+  .fa-legend{display:flex;flex-wrap:wrap;gap:12px;margin:6px 0 2px;font-size:12.5px;}
+  .fa-legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle;}
+  .fa-note{font-size:12px;color:var(--text-3);margin-top:8px;line-height:1.7;}
+  table.fa-t td,table.fa-t th{text-align:right;white-space:nowrap;}
+  table.fa-t td:first-child,table.fa-t th:first-child{text-align:left;}
+  table.fa-t tr.fa-avg td{background:#faf7f2;font-weight:700;border-top:2px solid #e2d8c8;}
+  @media (max-width:760px){ .fa-grp{flex-direction:column;gap:6px;} .fa-grp-h{width:auto;flex:none;} .fa-tiles{grid-template-columns:repeat(2,1fr);} }
 </style>
 </head>
 <body>
@@ -2294,25 +2326,16 @@
 
     <div class="card">
       <h2>加油量月統計</h2>
-      <div class="muted" style="margin-bottom:10px;">選一台車，看它每月的加油量／金額／油耗趨勢，可快速看出異常波動（較上月變化超過±20%會標色提醒）。油耗＝該月行駛公里 ÷ 該月加油公升數；<strong>行駛公里是拿加油紀錄自己的月底油表相減算出來的</strong>，跟保養里程、車輛里程統計用的績效里程完全分開。上個月沒加油或油表沒填的月份顯示「—」。</div>
-      <div class="form-grid" style="margin-bottom:10px;">
-        <label>車型
-          <select id="ff_stats_type"></select>
-        </label>
-        <label>車號
-          <select id="ff_stats_plate"></select>
-        </label>
+      <div class="muted" style="margin-bottom:6px;">勾選要看的車，上面切換「合計看」或「並排比較」。油耗＝當月行駛公里 ÷ 當月加油公升；<strong>行駛公里是拿加油紀錄自己的月底油表相減算出來的</strong>，跟保養里程、車輛里程統計用的績效里程分開。勾選會記在這台電腦上。</div>
+      <div class="fa-bar">
+        <div class="fa-seg" id="fa_mode"><button type="button" data-fa-m="sum" class="on">合計看</button><button type="button" data-fa-m="cmp">並排比較</button></div>
+        <select id="fa_range" style="width:auto;"><option value="6">近 6 個月</option><option value="12" selected>近 12 個月</option><option value="all">全部月份</option></select>
+        <span style="flex:1"></span>
+        <button type="button" class="name-link" id="fa_clear">清除勾選</button>
       </div>
-      <div class="muted" id="ff_stats_scope" style="margin:-4px 0 10px;"></div>
-      <div style="position:relative;height:260px;margin-bottom:16px;">
-        <canvas id="ffStatsChart"></canvas>
-      </div>
-      <div class="table-scroll">
-        <table>
-          <thead><tr><th>月份</th><th>加油次數</th><th>總公升數</th><th>總金額</th><th>平均油價(元/公升)</th><th>行駛公里</th><th>油耗(km/L)</th><th>每公里油費</th><th>公升數較上月</th><th>金額較上月</th></tr></thead>
-          <tbody id="ffStatsBody"></tbody>
-        </table>
-      </div>
+      <div class="fa-picker" id="fa_picker"></div>
+      <div class="fa-selsum" id="fa_selsum"></div>
+      <div id="fa_out" style="margin-top:14px;"></div>
       <div style="display:flex;align-items:center;gap:10px;margin:18px 0 8px;flex-wrap:wrap;">
         <b>各車型每月加油量</b>
         <select id="ff_ty_year" style="width:auto;"></select>
@@ -18569,71 +18592,137 @@ function fuelEffCls(kmpl, plate){
 let ffChartInstance = null;
 let tlChartInstance = null;
 
-function renderFfStats(){
-  const sc = ftScope('ff', STATE.fuelLogs), plate = sc.single;
-  const byMonth = {}, plM = {};
+// ===== 加油量月統計：勾選車輛，切換「合計看／並排比較」（116/01，照 DEMO）=====
+// 公里數沿用 monthlyKmOf()（本月最後油表 − 上月最後油表）；負數或單月超過 2 萬公里視為油表打錯，標「油表異常」不算進油耗。
+const FA_COLORS = ['#c0562a','#1f6feb','#2e7d32','#8e44ad','#d4a017','#00897b','#e91e63','#5d4037'];
+const FA_MAX_CMP = 8;
+const FA = { mode:'sum', range:'12', sel:null };
+function faLoadSel(){ if(FA.sel) return; let a = []; try{ a = JSON.parse(localStorage.getItem('fa_sel_v1') || '[]'); }catch(e){} FA.sel = new Set(Array.isArray(a) ? a : []); }
+function faSaveSel(){ try{ localStorage.setItem('fa_sel_v1', JSON.stringify([...FA.sel])); }catch(e){} }
+function faVeh(p){ return (STATE.vehicles || []).find(x => x.plate === p) || null; }
+function faColor(p){ const i = [...FA.sel].indexOf(p); return i >= 0 && i < FA_COLORS.length ? FA_COLORS[i] : '#999'; }
+function faKm(p, m){
+  const km = monthlyKmOf(p, m);
+  if(km === null){
+    // monthlyKmOf 對負數回 null；這裡分辨「沒油表」和「油表倒退」
+    const last = mm => { let o = null, d = ''; STATE.fuelLogs.forEach(f => { if(f.plate === p && String(f.fuel_date || '').slice(0,7) === mm && f.mileage_at_fill != null && String(f.fuel_date) >= d){ d = String(f.fuel_date); o = Number(f.mileage_at_fill); } }); return o; };
+    const y = parseInt(m.slice(0,4), 10), mo = parseInt(m.slice(5,7), 10), pm = mo === 1 ? (y - 1) + '-12' : y + '-' + String(mo - 1).padStart(2, '0');
+    const a = last(m), b = last(pm);
+    return (a != null && b != null && a - b <= 0) ? 'bad' : null;
+  }
+  return km > 20000 ? 'bad' : km;
+}
+function faData(){
+  const byPM = {}, months = new Set(), plates = new Set();
   STATE.fuelLogs.forEach(f => {
-    if(!f.fuel_date || !sc.plates.has(f.plate)) return;
-    const month = f.fuel_date.slice(0,7);
-    byMonth[month] = byMonth[month] || {count:0, liters:0, cost:0};
-    byMonth[month].count += 1;
-    byMonth[month].liters += Number(f.liters)||0;
-    byMonth[month].cost += Number(f.cost)||0;
-    const k = month + '|' + f.plate; plM[k] = (plM[k] || 0) + (Number(f.liters)||0);
+    if(!f.fuel_date || !f.plate) return;
+    const m = String(f.fuel_date).slice(0,7), k = f.plate + '|' + m;
+    const x = byPM[k] = byPM[k] || { lit:0, cost:0, n:0 };
+    x.lit += Number(f.liters) || 0; x.cost += Number(f.cost) || 0; x.n++;
+    months.add(m); plates.add(f.plate);
   });
-  // 合計模式的公里數：各車算得出來的月公里相加；油耗只拿「算得出公里的車」的公升數來除
-  const kmAgg = m => { let km = 0, lit = 0, n = 0;
-    sc.plates.forEach(p => { const x = monthlyKmOf(p, m); if(x && x <= 20000){ km += x; lit += plM[m + '|' + p] || 0; n++; } });
-    return n ? { km, lit } : null; };
-  { const el = document.getElementById('ff_stats_scope'); if(el) el.textContent = '目前看：' + sc.label + (plate ? '' : '；行駛公里與油耗只加總油表算得出來的車（單月超過 2 萬公里的視為油表打錯，不列入）'); }
-  const months = Object.keys(byMonth).sort().reverse();
-  document.getElementById('ffStatsBody').innerHTML = months.map((m,i) => {
-    const cur = byMonth[m];
-    const prevMonth = months[i+1];
-    const prev = prevMonth ? byMonth[prevMonth] : null;
-    const avgPrice = cur.liters ? (cur.cost / cur.liters) : 0;
-    const ka = plate ? null : kmAgg(m);
-    const km = plate ? monthlyKmOf(plate, m) : (ka ? ka.km : null);
-    const kmpl = plate ? ((km && cur.liters) ? (km / cur.liters) : null) : (ka && ka.lit ? ka.km / ka.lit : null);
-    const costPerKm = (km && cur.cost && (plate || (ka && ka.lit === cur.liters))) ? (cur.cost / km) : null;
-    return `<tr>
-      <td>${esc(m)}</td>
-      <td>${cur.count}</td>
-      <td>${cur.liters.toFixed(1)}</td>
-      <td>$${cur.cost.toFixed(0)}</td>
-      <td>$${avgPrice.toFixed(2)}</td>
-      <td>${km === null ? '<span class="muted">—</span>' : km.toLocaleString()}</td>
-      <td>${kmpl === null ? '<span class="muted">—</span>' : `<span class="pill ${plate ? fuelEffCls(kmpl, plate) : 'gray'}">${kmpl.toFixed(2)}</span>`}</td>
-      <td>${costPerKm === null ? '<span class="muted">—</span>' : '$'+costPerKm.toFixed(2)}</td>
-      <td>${changePill(cur.liters, prev?prev.liters:null)}</td>
-      <td>${changePill(cur.cost, prev?prev.cost:null)}</td>
-    </tr>`;
-  }).join('') || `<tr><td colspan="10" class="empty">${plate ? '這台車' : '這個範圍'}尚無加油資料</td></tr>`;
+  const ms = [...months].sort();
+  return { byPM, months: FA.range === 'all' ? ms : ms.slice(-Number(FA.range)), plates:[...plates] };
+}
+function faRenderPicker(D){
+  const types = {};
+  D.plates.forEach(p => { const v = faVeh(p); const t = (v && String(v.vehicle_type || '').trim()) || '未分類'; (types[t] = types[t] || []).push(p); });
+  const order = Object.keys(types).sort((a,b) => types[b].length - types[a].length || a.localeCompare(b));
+  const sold = p => isRetiredVehicle(faVeh(p));
+  order.forEach(t => types[t].sort((a,b) => sold(a) - sold(b) || a.localeCompare(b)));
+  FA._types = types;
+  document.getElementById('fa_picker').innerHTML = order.map(t => {
+    const ps = types[t], n = ps.filter(p => FA.sel.has(p)).length;
+    return `<div class="fa-grp"><label class="fa-grp-h"><input type="checkbox" data-fa-grp="${esc(t)}" ${n === ps.length ? 'checked' : ''}>${esc(t)}<span>${n ? n + '/' : ''}${ps.length} 台</span></label>
+      <div class="fa-chips">${ps.map(p => { const v = faVeh(p), on = FA.sel.has(p), s = sold(p);
+        return `<button type="button" class="fa-chip${on ? ' on' : ''}${s ? ' sold' : ''}" data-fa-p="${esc(p)}"><i class="fa-dot" style="background:${on ? faColor(p) : ''}"></i>${esc(p)}<small>${s ? '已賣出' : esc((v && v.base_location) || '')}</small></button>`; }).join('')}</div></div>`;
+  }).join('') || '<div class="muted" style="padding:12px 0;">還沒有加油紀錄</div>';
+  document.querySelectorAll('[data-fa-grp]').forEach(cb => { const ps = types[cb.getAttribute('data-fa-grp')] || [], n = ps.filter(p => FA.sel.has(p)).length; cb.indeterminate = n > 0 && n < ps.length; });
+  const n = FA.sel.size;
+  document.getElementById('fa_selsum').innerHTML = !n ? '還沒勾選。點上面的車號勾選，或勾車型名稱一次選整組。'
+    : `已選 <b>${n}</b> 台：${[...FA.sel].map(esc).join('、')}` + (FA.mode === 'cmp' && n > FA_MAX_CMP ? `　<span class="pill amber">並排比較最多看 ${FA_MAX_CMP} 台，只顯示前 ${FA_MAX_CMP} 台</span>` : '');
+}
+function faSumHtml(D){
+  const ps = [...FA.sel], ms = D.months.slice().reverse();
+  const T = { lit:0, cost:0, km:0, klit:0 };
+  const rows = ms.map(m => {
+    let lit = 0, cost = 0, n = 0, km = 0, klit = 0, bad = 0;
+    ps.forEach(p => { const x = D.byPM[p + '|' + m]; if(!x) return; lit += x.lit; cost += x.cost; n += x.n;
+      const k = faKm(p, m); if(k === 'bad') bad++; else if(k){ km += k; klit += x.lit; } });
+    T.lit += lit; T.cost += cost; T.km += km; T.klit += klit;
+    return { m, lit, cost, n, km, eff: klit ? km / klit : null, bad };
+  });
+  const eff = T.klit ? T.km / T.klit : null, cpk = (T.km && T.lit) ? T.cost * (T.klit / T.lit) / T.km : null;
+  const f0 = v => Math.round(v).toLocaleString();
+  return `<div class="fa-tiles">
+      <div class="fa-tile"><b>${f0(T.lit)}</b><span>總公升數</span></div>
+      <div class="fa-tile"><b>$${f0(T.cost)}</b><span>總金額</span></div>
+      <div class="fa-tile"><b>${eff ? eff.toFixed(2) : '—'}</b><span>平均油耗（km/L）</span></div>
+      <div class="fa-tile"><b>${cpk ? '$' + cpk.toFixed(2) : '—'}</b><span>每公里油費</span></div></div>
+    <div class="table-scroll"><table class="fa-t"><thead><tr><th>月份</th><th>加油次數</th><th>公升數</th><th>金額</th><th>平均油價</th><th>行駛公里</th><th>油耗(km/L)</th></tr></thead><tbody>
+    ${rows.map(r => `<tr><td>${esc(r.m)}</td><td>${r.n || ''}</td><td>${r.lit ? r.lit.toFixed(1) : '<span class="muted">—</span>'}</td><td>${r.cost ? '$' + f0(r.cost) : ''}</td>
+      <td>${r.lit ? '$' + (r.cost / r.lit).toFixed(2) : ''}</td><td>${r.km ? r.km.toLocaleString() : '<span class="muted">—</span>'}</td>
+      <td>${r.eff ? `<span class="pill ${eff && r.eff < eff * 0.85 ? 'amber' : 'gray'}">${r.eff.toFixed(2)}</span>` : '<span class="muted">—</span>'}${r.bad ? ` <span class="pill gray" title="有 ${r.bad} 台油表異常，沒算進油耗">${r.bad} 台油表異常</span>` : ''}</td></tr>`).join('')
+      || '<tr><td colspan="7" class="empty">這段期間沒有加油資料</td></tr>'}
+    </tbody></table></div>
+    <div class="fa-note">油耗只用「油表算得出公里」的車計算；比整段平均差 15% 以上標橘色。115/09 以前的加油紀錄是每台每月彙總一筆，那幾個月的「加油次數」等於台數。</div>`;
+}
+function faCmpHtml(D){
+  const ps = [...FA.sel].slice(0, FA_MAX_CMP), ms = D.months;
+  const eff = {}, avg = {};
+  ps.forEach(p => { let km = 0, lit = 0;
+    ms.forEach(m => { const k = faKm(p, m), x = D.byPM[p + '|' + m];
+      eff[p + '|' + m] = k === 'bad' ? 'bad' : (k && x && x.lit ? k / x.lit : null);
+      if(k && k !== 'bad' && x){ km += k; lit += x.lit; } });
+    avg[p] = lit ? km / lit : null; });
+  const cls = (v, a) => !a ? 'gray' : v < a * 0.75 ? 'red' : v > a * 1.25 ? 'amber' : 'green';
+  const W = 1080, H = 260, L = 44, R = 14, Tp = 14, B = 30;
+  const vals = []; ps.forEach(p => ms.forEach(m => { const v = eff[p + '|' + m]; if(typeof v === 'number') vals.push(v); }));
+  let svg = '<div class="empty">勾選的車在這段期間沒有算得出油耗的月份</div>';
+  if(vals.length){
+    const mx = Math.ceil(Math.max(...vals) + .5), mn = Math.max(0, Math.floor(Math.min(...vals) - .5));
+    const x = i => L + (ms.length === 1 ? (W - L - R) / 2 : i * (W - L - R) / (ms.length - 1)), y = v => Tp + (mx - v) / (mx - mn || 1) * (H - Tp - B);
+    let g = '';
+    for(let t = mn; t <= mx; t += Math.max(1, Math.round((mx - mn) / 5))) g += `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" stroke="#eee7dc"/><text x="${L - 8}" y="${y(t) + 4}" text-anchor="end" font-size="11" fill="#8b929b">${t}</text>`;
+    const step = Math.ceil(ms.length / 14);
+    ms.forEach((m, i) => { if(i % step === 0 || i === ms.length - 1) g += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="#8b929b">${(+m.slice(5)) === 1 || i === 0 ? (+m.slice(0,4) - 1911) + '/' : ''}${+m.slice(5)}月</text>`; });
+    ps.forEach(p => { const c = faColor(p); let d = '', pts = '', pen = false;
+      ms.forEach((m, i) => { const v = eff[p + '|' + m]; if(typeof v !== 'number'){ pen = false; return; }
+        d += (pen ? ' L' : ' M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1); pen = true;
+        pts += `<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="${c}"><title>${esc(p)} ${m}：${v.toFixed(2)} km/L</title></circle>`; });
+      g += (d ? `<path d="${d.trim()}" fill="none" stroke="${c}" stroke-width="2.2"/>` : '') + pts; });
+    svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">${g}</svg>`;
+  }
+  return `<div class="fa-legend">${ps.map(p => `<span><i style="background:${faColor(p)}"></i>${esc(p)}</span>`).join('')}</div>${svg}
+    <div class="table-scroll" style="margin-top:10px;"><table class="fa-t"><thead><tr><th>月份</th>${ps.map(p => `<th><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${faColor(p)};margin-right:5px;"></i>${esc(p)}</th>`).join('')}</tr></thead><tbody>
+    ${ms.slice().reverse().map(m => `<tr><td>${esc(m)}</td>${ps.map(p => { const v = eff[p + '|' + m];
+      return `<td>${v === 'bad' ? '<span class="pill gray">油表異常</span>' : v == null ? '<span class="muted">—</span>' : `<span class="pill ${cls(v, avg[p])}">${v.toFixed(2)}</span>`}</td>`; }).join('')}</tr>`).join('')}
+    <tr class="fa-avg"><td>這段期間平均</td>${ps.map(p => `<td>${avg[p] ? avg[p].toFixed(2) : '—'}</td>`).join('')}</tr></tbody></table></div>
+    <div class="fa-note"><span class="pill green">綠</span> 跟自己平均差不多　<span class="pill red">紅</span> 比自己平均差 25% 以上（變耗油）　<span class="pill amber">橘</span> 比平均好 25% 以上（多半是油表或加油時間點造成，可以順便查）<br>
+      「油表異常」＝當月公里是負的或超過 2 萬，多半是油表打錯，不算進平均；「—」＝那個月沒加油或沒油表。</div>`;
+}
+function renderFfStats(){
+  if(!document.getElementById('fa_picker')) return;
+  faLoadSel();
+  const D = faData();
+  // 勾選裡已經沒有加油紀錄的車號（例如換牌）拿掉
+  [...FA.sel].forEach(p => { if(!D.plates.includes(p)) FA.sel.delete(p); });
+  faRenderPicker(D);
+  document.getElementById('fa_out').innerHTML = !FA.sel.size ? '<div class="empty">先在上面勾選車輛</div>'
+    : (FA.mode === 'sum' ? faSumHtml(D) : faCmpHtml(D));
   renderFfTypeYear();
-
-  const chronoMonths = months.slice().reverse();
-  const ctx = document.getElementById('ffStatsChart');
-  if(ffChartInstance){ ffChartInstance.destroy(); }
-  if(typeof Chart !== 'undefined' && ctx){
-    const thisYear = parseInt(todayISO().slice(0,4));
-    const lastYear = thisYear - 1;
-    const monthLabels = Array.from({length:12}, (_,i) => `${i+1}月`);
-    const thisYearLiters = Array.from({length:12}, (_,i) => byMonth[`${thisYear}-${String(i+1).padStart(2,'0')}`]?.liters.toFixed(1) || null);
-    const lastYearLiters = Array.from({length:12}, (_,i) => byMonth[`${lastYear}-${String(i+1).padStart(2,'0')}`]?.liters.toFixed(1) || null);
-    ffChartInstance = new Chart(ctx, {
-      type: 'bar',
-      data: {
-        labels: monthLabels,
-        datasets: [
-          { label: `${thisYear}年 公升數`, data: thisYearLiters, backgroundColor: '#C0562A' },
-          { label: `${lastYear}年同期 公升數`, data: lastYearLiters, backgroundColor: '#D9C4A8' }
-        ]
-      },
-      options: {
-        responsive: true, maintainAspectRatio: false,
-        scales: { y: { title: { display: true, text: '公升' } } }
-      }
-    });
+}
+{
+  const pk = document.getElementById('fa_picker');
+  if(pk){
+    pk.addEventListener('click', e => { const c = e.target.closest('[data-fa-p]'); if(!c) return; faLoadSel();
+      const p = c.getAttribute('data-fa-p'); FA.sel.has(p) ? FA.sel.delete(p) : FA.sel.add(p); faSaveSel(); renderFfStats(); });
+    pk.addEventListener('change', e => { const t = e.target.getAttribute && e.target.getAttribute('data-fa-grp'); if(!t) return; faLoadSel();
+      (FA._types[t] || []).forEach(p => e.target.checked ? FA.sel.add(p) : FA.sel.delete(p)); faSaveSel(); renderFfStats(); });
+    document.getElementById('fa_mode').addEventListener('click', e => { const b = e.target.closest('[data-fa-m]'); if(!b) return;
+      FA.mode = b.getAttribute('data-fa-m'); document.querySelectorAll('#fa_mode button').forEach(x => x.classList.toggle('on', x === b)); renderFfStats(); });
+    document.getElementById('fa_range').addEventListener('change', e => { FA.range = e.target.value; renderFfStats(); });
+    document.getElementById('fa_clear').addEventListener('click', () => { faLoadSel(); FA.sel.clear(); faSaveSel(); renderFfStats(); });
   }
 }
 
@@ -24718,9 +24807,7 @@ document.getElementById('ffTableBody').addEventListener('click', async (e) => {
 });
 
 document.getElementById('tl_search').addEventListener('input', renderTlTable);
-document.getElementById('ff_stats_plate').addEventListener('change', renderFfStats);
 document.getElementById('tl_stats_plate').addEventListener('change', renderTlStats);
-document.getElementById('ff_stats_type').addEventListener('change', () => { document.getElementById('ff_stats_plate').value = FT_ALL; renderStatsVehicleSelects(); renderFfStats(); });
 document.getElementById('tl_stats_type').addEventListener('change', () => { document.getElementById('tl_stats_plate').value = FT_ALL; renderStatsVehicleSelects(); renderTlStats(); });
 document.getElementById('ff_ty_year').addEventListener('change', renderFfTypeYear);
 document.getElementById('ff_ty_kind').addEventListener('change', renderFfTypeYear);
